@@ -1,0 +1,124 @@
+# Custom palette library.
+# Edit by hand or with: python scripts/palettes_cli.py create ...
+# Names keep accents and Ñ (cañada and canada are different names).
+palettes:
+  arrecife:
+    colors:
+    - '#134953'
+    - '#1d6470'
+    - '#3a8c92'
+    - '#62a8a3'
+    - '#97c7bd'
+    created: '2026-12-03T00:00:00+00:00'
+    description: Reef teal
+    kind: tanaka
+    light: '#effbf7'
+    shadow: '#061f26'
+  atardecer_tegus:
+    colors:
+    - '#463360'
+    - '#6b3e6e'
+    - '#a5536b'
+    - '#c97a62'
+    - '#e0a679'
+    created: '2026-12-03T00:00:00+00:00'
+    description: Tegus sunset
+    kind: tanaka
+    light: '#fff3df'
+    shadow: '#181229'
+  azul_lempira:
+    colors:
+    - '#2e415a'
+    - '#3f5a7a'
+    - '#5e7c9c'
+    - '#7f9ab6'
+    - '#a7bccf'
+    created: '2026-12-03T00:00:00+00:00'
+    description: Classic cool Tanaka
+    kind: tanaka
+    light: '#f2f6fa'
+    shadow: '#111a27'
+  crema_salvia:
+    check:
+      passed: true
+      warnings: []
+    colors:
+    - '#3f5a4f'
+    - '#5f7d6c'
+    - '#8b9c7e'
+    - '#b5ad86'
+    - '#cbb18b'
+    - '#d8b996'
+    created: '2026-12-04T18:55:32+00:00'
+    description: 'Cream paper: sage valleys, sand slopes, clay peaks'
+    kind: tanaka
+    light: '#ffffff'
+    shadow: '#33291f'
+  morado_crema:
+    check:
+      passed: true
+      warnings: []
+    colors:
+    - '#3f2f58'
+    - '#5a4477'
+    - '#7c6493'
+    - '#a089ab'
+    - '#c2afbe'
+    - '#d6c7b9'
+    created: '2026-12-04T18:55:32+00:00'
+    description: Dusk purple to cream paper
+    kind: tanaka
+    light: '#ffffff'
+    shadow: '#0d0815'
+  papel_tinta:
+    colors:
+    - '#8c8c86'
+    - '#9e9d97'
+    - '#b0afa9'
+    - '#c0bfb9'
+    - '#cfcec8'
+    created: '2026-12-03T00:00:00+00:00'
+    description: Paper and ink, closest to Tanaka's original look
+    kind: tanaka
+    light: '#ffffff'
+    shadow: '#33332f'
+  pinar_amanecer:
+    colors:
+    - '#304b3b'
+    - '#4f6f52'
+    - '#7d9471'
+    - '#a9ab84'
+    - '#cfc6a4'
+    created: '2026-12-03T00:00:00+00:00'
+    description: Pine at dawn
+    kind: tanaka
+    light: '#fff6e0'
+    shadow: '#15221b'
+  teal_crema:
+    check:
+      passed: true
+      warnings: []
+    colors:
+    - '#1d4a52'
+    - '#2c666b'
+    - '#4a8580'
+    - '#78a399'
+    - '#a9bfa9'
+    - '#d3cfb4'
+    created: '2026-12-04T18:55:32+00:00'
+    description: Teal water to cream paper
+    kind: tanaka
+    light: '#ffffff'
+    shadow: '#08191c'
+  tierra_cafe:
+    colors:
+    - '#4a3427'
+    - '#5c4030'
+    - '#8a6448'
+    - '#a98460'
+    - '#c9ab86'
+    created: '2026-12-03T00:00:00+00:00'
+    description: Coffee earth
+    kind: tanaka
+    light: '#fbf0dd'
+    shadow: '#1a110b'

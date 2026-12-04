@@ -10,13 +10,20 @@ PROJECT_ROOT = SCRIPTS.parent
 sys.path.insert(0, str(SCRIPTS))
 
 from tanaka_pipeline.config import load_config, load_area, resolve          # noqa: E402
-from tanaka_pipeline.fetch_dem import get_dem                                # noqa: E402
+from tanaka_pipeline.fetch_dem import get_dem, dem_origin                    # noqa: E402
 from tanaka_pipeline.preprocess import prepare                               # noqa: E402
 from tanaka_pipeline.contours import contour_lines, contour_levels           # noqa: E402
 from tanaka_pipeline.tanaka import segment_facing, pixel_to_map, style_segments  # noqa: E402
-from tanaka_pipeline.render import render_map                                # noqa: E402
+from tanaka_pipeline.render import render_map, render_map_image              # noqa: E402
+from tanaka_pipeline.web import build_viewer, viewer_config                   # noqa: E402
+from tanaka_pipeline.roads import get_roads, CREDIT as ROADS_CREDIT            # noqa: E402
+from tanaka_pipeline.report import build_report                               # noqa: E402
+from tanaka_pipeline.graph import graph_config, build as build_graph, write_csv, summary  # noqa: E402
+from tanaka_pipeline import export as vec                                     # noqa: E402
 from tanaka_pipeline.interval import resolve_interval                         # noqa: E402
 from tanaka_pipeline.provenance import write_provenance, append_run_log      # noqa: E402
+from tanaka_pipeline.colors import resolve_colors, PaletteError               # noqa: E402
+from tanaka_pipeline.palettes.sources import SHORT_CITATIONS                  # noqa: E402
 
 
 def main():
@@ -31,6 +38,25 @@ def main():
     if args.area:
         cfg["area_id"] = args.area
     area = load_area(cfg)
+    try:
+        gcfg = graph_config(cfg["render"])          # checked before any download
+        ecfg = vec.export_config(cfg)
+        origin = dem_origin(cfg)                     # where the elevation data comes from
+    except ValueError as e:
+        sys.exit(str(e))
+    try:
+        resolve_colors(cfg)          # palette names -> hex lists (+ citation, check)
+    except PaletteError as e:
+        sys.exit(str(e))
+    fill = cfg["_palette_info"].get("render.fill_colormap", {})
+    if fill.get("source") in SHORT_CITATIONS:      # credit the palette on the map itself
+        base = " ".join(cfg["render"]["credits"].split()).rstrip()
+        sep = " " if base.endswith((".", "!", "?")) else ". "
+        cfg["render"]["credits"] = (f"{base}{sep}Colours: {fill['name']}, "
+                                    f"{SHORT_CITATIONS[fill['source']]}.")
+    for where, rec in cfg["_palette_info"].items():
+        for w in (rec.get("check") or {}).get("warnings", []):
+            print(f"      palette check ({where}): {w}")
     run_id = f"{cfg['area_id']}_{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}"
     run_dir = resolve(cfg, cfg["output"]["dir"]) / run_id
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -51,11 +77,72 @@ def main():
     segs_map = pixel_to_map(segs_px, transform)
     colors, widths = style_segments(facing, cfg["tanaka"])
 
+    levels = contour_levels(dem, interval)
+    graph, graph_csv = None, None
+    if gcfg["show"]:
+        try:
+            graph = build_graph(dem, transform, crs, levels, gcfg)
+        except ValueError as e:
+            sys.exit(str(e))
+        graph_csv = write_csv(graph, run_dir / f"{gcfg['kind']}_{cfg['area_id']}.csv")
+        print(f"      elevation graph: {gcfg['kind']}")
+
     print("[5/5] Render")
     outputs = render_map(dem, transform, segs_map, colors, widths, facing,
-                         contour_levels(dem, interval), area, cfg["render"],
+                         levels, area, cfg["render"],
                          cfg.get("shadow"), cfg["tanaka"]["light_azimuth_deg"],
-                         run_dir / f"tanaka_{cfg['area_id']}")
+                         run_dir / f"tanaka_{cfg['area_id']}",
+                         graph=graph, graph_h=float(gcfg["height_in"]))
+    if graph_csv:
+        outputs = list(outputs) + [graph_csv]
+
+    vector_counts = {}
+    if ecfg["formats"]:
+        print(f"      vector layers: {', '.join(ecfg['formats'])}")
+        layers = {}
+        if "contours" in ecfg["layers"]:
+            layers["contours"] = vec.contours_layer(lines, transform, interval, ecfg["index_every"])
+        if "bands" in ecfg["layers"]:
+            layers["bands"] = vec.bands_layer(dem, transform, levels,
+                                              cfg["render"]["fill_colormap"])
+        if "tanaka" in ecfg["layers"]:
+            layers["tanaka"] = vec.tanaka_layer(segs_map, facing, colors, widths,
+                                                vec.segment_levels(lines))
+        if "profile" in ecfg["layers"] and graph is not None and graph["kind"] == "profile":
+            layers["profile"] = vec.profile_layer(graph)
+        try:
+            vpaths, vector_counts = vec.write_layers(layers, crs, run_dir, cfg["area_id"], ecfg)
+            outputs = list(outputs) + vpaths
+        except vec.ExportError as e:
+            print(f"      vector layers skipped: {e}")
+
+    vcfg = viewer_config(cfg)
+    viewer_info = {}
+    if vcfg["make"]:
+        from matplotlib.colors import BoundaryNorm, LinearSegmentedColormap
+        print("      interactive viewer")
+        roads_fc, roads_src = get_roads(cfg, area, args.refresh_dem)
+        map_rgb = render_map_image(dem, transform, segs_map, colors, widths, facing, levels,
+                                   cfg["render"], cfg.get("shadow"),
+                                   cfg["tanaka"]["light_azimuth_deg"], int(vcfg["max_px"]))
+        cmap = LinearSegmentedColormap.from_list("hyps", cfg["render"]["fill_colormap"])
+        vnorm = BoundaryNorm(levels, cmap.N, extend="both")
+        base = " ".join(cfg["render"]["credits"].split()).rstrip()
+        sep = " " if base.endswith((".", "!", "?")) else ". "
+        credits = base + (f"{sep}{ROADS_CREDIT}" if roads_fc else "")
+        viewer = build_viewer(cfg, area, dem, transform, map_rgb, lines, interval, levels, cmap,
+                              vnorm, graph, run_dir, outputs, credits, crs=crs, roads_fc=roads_fc)
+        if viewer:
+            outputs = list(outputs) + [viewer]
+            viewer_info = {"file": Path(viewer).name,
+                           "roads_source": roads_src,
+                           "roads": len(roads_fc["features"]) if roads_fc else 0}
+
+    if cfg["render"].get("poster_check"):   # colour blindness, greyscale, phone size
+        from tanaka_pipeline.palettes.poster_check import poster_sheet
+        for png in [str(p) for p in outputs if str(p).endswith(".png")]:
+            files = poster_sheet(png, run_dir / "checks")
+            outputs = list(outputs) + [files["sheet"], files["phone"]]
 
     stats = {
         "dem_cache": dem_cache,
@@ -68,9 +155,27 @@ def main():
         **interval_details,
         "n_contour_lines": len(lines),
         "n_segments": int(len(facing)),
+        "palette_sources": cfg["_palette_info"],
+        "dem_origin": origin,
     }
+    if graph is not None:
+        stats["elevation_graph"] = summary(graph)
+    if vector_counts:
+        stats["vector_features"] = vector_counts
+    if viewer_info:
+        stats["viewer"] = viewer_info
     record = write_provenance(cfg, area, run_id, run_dir, dem_path, dem_sources,
                               [str(p) for p in outputs], stats)
+    poster = next((str(p) for p in outputs if str(p).endswith(".png") and "checks" not in str(p)), None)
+    report = build_report(record, cfg, run_dir, poster)
+    if report:                          # list the report in provenance.json too
+        import json
+        prov = run_dir / "provenance.json"
+        rec = json.loads(prov.read_text(encoding="utf-8"))
+        rec["outputs"].append(Path(report).relative_to(Path(cfg["_project_root"])).as_posix())
+        prov.write_text(json.dumps(rec, indent=2, ensure_ascii=False), encoding="utf-8")
+        record["outputs"] = rec["outputs"]
+        outputs = list(outputs) + [report]
     append_run_log(resolve(cfg, cfg["output"]["run_log"]), record)
     print("Done:", *outputs, sep="\n  ")
 

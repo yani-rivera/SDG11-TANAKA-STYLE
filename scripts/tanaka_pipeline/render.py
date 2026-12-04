@@ -5,12 +5,26 @@ import textwrap
 import matplotlib
 matplotlib.use("Agg")  # headless, works on any OS
 import matplotlib.pyplot as plt
+
+# Vector output that stays editable in Affinity, Illustrator, Inkscape...:
+# SVG keeps text as <text> (not letter outlines); PDF embeds TrueType fonts (editable text).
+matplotlib.rcParams["svg.fonttype"] = "none"
+matplotlib.rcParams["pdf.fonttype"] = 42
+matplotlib.rcParams["ps.fonttype"] = 42
+# One font everywhere: DejaVu Sans ships with matplotlib as TrueType, so posters look the
+# same on every OS and embed cleanly in PDF (config render.font_family to change it).
+matplotlib.rcParams["font.family"] = "DejaVu Sans"
+
+
+def set_font(rcfg):
+    matplotlib.rcParams["font.family"] = rcfg.get("font_family", "DejaVu Sans")
 import numpy as np
 from matplotlib.collections import LineCollection
 from matplotlib.colors import LinearSegmentedColormap, BoundaryNorm
 
 from .shadows import add_line_shadow, draw_terraces
 from .legend import add_color_scale, add_north_star, add_scale_bar
+from .graph import draw_graph, mark_line_on_map
 
 
 def _plain(text):
@@ -24,69 +38,173 @@ def _extent(dem, transform):
     return left, left + w * transform.a, top + h * transform.e, top
 
 
-def render_map(dem, transform, segs_map, colors, widths, facing, levels, area, rcfg,
-               scfg, azimuth_deg, out_base):
+def _image_names(rcfg, scfg):
+    """Names of the <image> elements inside the map group, in drawing order."""
+    mode = (scfg or {}).get("mode", "none")
+    flatten = bool((rcfg.get("editable") or {}).get("rasterize_shadows", True))
+    if mode == "terrace":
+        return ["terraces_and_shadows"] if flatten else []
+    return ["hypsometric_fill", "shadows"] if (mode == "lines" and flatten) else ["hypsometric_fill"]
+
+
+def name_svg_images(path, names):
+    """Wrap the first images of the map group in named groups (matplotlib gives images no id),
+    so they show up as named layers in an SVG editor."""
+    with open(path, encoding="utf-8") as f:
+        svg = f.read()
+    start = svg.find('<g id="map">')
+    if start < 0 or not names:
+        return
+    end = svg.find('<g id="contours_', start)
+    end = end if end > 0 else len(svg)
+    out, pos = [svg[:start]], start
+    for name in names:
+        i = svg.find("<image", pos, end)
+        if i < 0:
+            break
+        j = svg.find("/>", i) + 2
+        out.append(svg[pos:i] + f'<g id="{name}">' + svg[i:j] + "</g>")
+        pos = j
+    out.append(svg[pos:])
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("".join(out))
+
+
+def _tag_new(ax, before, name, rasterize=False):
+    """Name the artists added to ax since `before`, so they arrive as named layers in
+    SVG/PDF editors; optionally flatten them to an image inside the vector file."""
+    new = [a for a in ax.get_children() if a not in before]
+    for i, a in enumerate(new, start=1):
+        a.set_gid(name if len(new) == 1 else f"{name}_{i:02d}")
+        if rasterize:
+            a.set_rasterized(True)
+    return new
+
+
+def draw_map_layers(ax, dem, transform, segs_map, colors, widths, facing, levels, rcfg, scfg,
+                    azimuth_deg):
+    """Hypsometric fill, shadows and Tanaka lines on an axes. Returns (cmap, norm).
+    Shared by the poster and the interactive viewer's map image, so both look the same."""
     left, right, bottom, top = _extent(dem, transform)
-    aspect = (top - bottom) / (right - left)
-    fig_w = rcfg["figure_width_in"]
-    header, footer = 1.3, 0.9                         # inches for title and credits
-    fig_h = fig_w * aspect + header + footer
-    fig = plt.figure(figsize=(fig_w, fig_h), facecolor=rcfg["background"])
-
-    map_h = fig_w * aspect / fig_h
-    ax = fig.add_axes([0, footer / fig_h, 1, map_h])
-    ax.set_axis_off()
-
     cmap = LinearSegmentedColormap.from_list("hyps", rcfg["fill_colormap"])
     norm = BoundaryNorm(levels, cmap.N, extend="both")
     mode = (scfg or {}).get("mode", "none")
 
+    flatten = bool((rcfg.get("editable") or {}).get("rasterize_shadows", True))
+    before = set(ax.get_children())
     if mode == "terrace":
         # base colour under the lowest level, then the stepped layers on top
         ax.add_patch(plt.Rectangle((left, bottom), right - left, top - bottom,
                                    facecolor=cmap(0.0), edgecolor="none", zorder=0.5))
         draw_terraces(ax, dem, transform, levels, cmap, norm, azimuth_deg, scfg)
+        _tag_new(ax, before, "terraces_and_shadows", rasterize=flatten)
     else:
         ax.imshow(dem, extent=(left, right, bottom, top), cmap=cmap, norm=norm,
                   alpha=rcfg["fill_alpha"], interpolation="nearest", origin="upper",
                   zorder=1)
+        _tag_new(ax, before, "hypsometric_fill")
 
     if mode == "lines":
+        before = set(ax.get_children())
         add_line_shadow(ax, segs_map, widths, azimuth_deg, scfg)
+        _tag_new(ax, before, "shadows", rasterize=flatten)
 
-    # draw dark lines first, light lines on top
-    order = np.argsort(facing > 0, kind="stable")
-    lc = LineCollection(segs_map[order], colors=colors[order], linewidths=widths[order],
-                        capstyle="round", joinstyle="round", zorder=3)
-    ax.add_collection(lc)
+    # two collections, so dark and light lines are separate layers in an editor;
+    # dark first, light on top (as before)
+    lit = facing > 0
+    for name, sel in (("contours_dark", ~lit), ("contours_light", lit)):
+        if sel.any():
+            lc = LineCollection(segs_map[sel], colors=colors[sel], linewidths=widths[sel],
+                                capstyle="round", joinstyle="round", zorder=3)
+            lc.set_gid(name)
+            ax.add_collection(lc)
     ax.set_xlim(left, right)
     ax.set_ylim(bottom, top)
+    return cmap, norm
+
+
+def render_map_image(dem, transform, segs_map, colors, widths, facing, levels, rcfg, scfg,
+                     azimuth_deg, max_px):
+    """The map alone (no frame, title or furniture) as an RGB array, longest side max_px.
+    Same physical size as the poster's map, so line widths and shadows look the same."""
+    left, right, bottom, top = _extent(dem, transform)
+    aspect = (top - bottom) / (right - left)
+    fig_w = rcfg["figure_width_in"]
+    fig_h = fig_w * aspect
+    dpi = max_px / max(fig_w, fig_h)
+    fig = plt.figure(figsize=(fig_w, fig_h), dpi=dpi, facecolor=rcfg["background"])
+    ax = fig.add_axes([0, 0, 1, 1])
+    ax.set_axis_off()
+    draw_map_layers(ax, dem, transform, segs_map, colors, widths, facing, levels, rcfg, scfg,
+                    azimuth_deg)
+    ax.set_aspect("auto")
+    fig.canvas.draw()
+    rgb = np.asarray(fig.canvas.buffer_rgba())[..., :3].copy()
+    plt.close(fig)
+    return rgb
+
+
+def render_map(dem, transform, segs_map, colors, widths, facing, levels, area, rcfg,
+               scfg, azimuth_deg, out_base, graph=None, graph_h=0.0):
+    """graph: data from graph.build() or None; graph_h: height of its band (inches)."""
+    set_font(rcfg)
+    left, right, bottom, top = _extent(dem, transform)
+    aspect = (top - bottom) / (right - left)
+    fig_w = rcfg["figure_width_in"]
+    header, footer = 1.3, 0.9                         # inches for title and credits
+    graph_h = graph_h if graph is not None else 0.0   # optional band between map and footer
+    fig_h = fig_w * aspect + header + footer + graph_h
+    fig = plt.figure(figsize=(fig_w, fig_h), facecolor=rcfg["background"])
+    fig.patch.set_gid("background")
+
+    map_h = fig_w * aspect / fig_h
+    ax = fig.add_axes([0, (footer + graph_h) / fig_h, 1, map_h])
+    ax.set_axis_off()
+
+    cmap, norm = draw_map_layers(ax, dem, transform, segs_map, colors, widths, facing, levels,
+                                 rcfg, scfg, azimuth_deg)
     ax.set_aspect("auto")   # figure already has the map's aspect; fill the frame edge to edge
 
+    ax.set_gid("map")
     lcfg = rcfg.get("color_scale", {"show": True})
     if lcfg.get("show", True):
-        add_color_scale(fig, cmap, norm, levels, lcfg, rcfg["title_color"], fig_h, footer)
+        cb = add_color_scale(fig, cmap, norm, levels, lcfg, rcfg["title_color"], fig_h, footer)
+        cb.ax.set_gid("color_scale")
     bcfg = rcfg.get("scale_bar", {"show": True})
     if bcfg.get("show", True):
+        before = set(ax.get_children())
         add_scale_bar(ax, (left, right, bottom, top), bcfg, rcfg["title_color"],
                       rcfg["background"])
+        _tag_new(ax, before, "scale_bar")
     ncfg = rcfg.get("north_star", {"show": True})
     if ncfg.get("show", True):
-        add_north_star(ax, ncfg, rcfg["title_color"], rcfg["background"], rcfg["background"])
+        add_north_star(ax, ncfg, rcfg["title_color"], rcfg["background"],
+                       rcfg["background"]).set_gid("north_star")
+
+    if graph is not None:
+        if graph["kind"] == "profile" and graph["show_on_map"]:
+            before = set(ax.get_children())
+            mark_line_on_map(ax, graph, rcfg["title_color"], rcfg["background"])
+            _tag_new(ax, before, "profile_line")
+        rect = [0.09, (footer + 0.42) / fig_h, 0.86, (graph_h - 0.72) / fig_h]
+        draw_graph(fig, rect, graph, cmap, norm, rcfg["title_color"],
+                   rcfg["background"]).set_gid("elevation_graph")
 
     tc = rcfg["title_color"]
-    fig.text(0.5, 1 - 0.55 / fig_h, _plain(area["title"]), ha="center", va="center",
-             color=tc, fontsize=30, fontweight="bold", fontfamily="DejaVu Sans")
-    fig.text(0.5, 1 - 1.0 / fig_h, _plain(area["subtitle"]), ha="center", va="center",
+    fig.text(0.5, 1 - 0.55 / fig_h, _plain(area["title"]), ha="center", va="center", gid="title",
+             color=tc, fontsize=30, fontweight="bold")
+    fig.text(0.5, 1 - 1.0 / fig_h, _plain(area["subtitle"]), ha="center", va="center", gid="subtitle",
              color=tc, fontsize=12, alpha=0.85)
     credits = "\n".join(textwrap.wrap(" ".join(rcfg["credits"].split()), 95))
-    fig.text(0.02, 0.4 / fig_h, credits, ha="left", va="center", color=tc,
+    fig.text(0.02, 0.4 / fig_h, credits, ha="left", va="center", color=tc, gid="credits",
              fontsize=6.5, alpha=0.75)
 
     written = []
     for fmt in rcfg["formats"]:
         path = f"{out_base}.{fmt}"
         fig.savefig(path, dpi=rcfg["dpi"], facecolor=fig.get_facecolor())
+        if fmt == "svg":
+            name_svg_images(path, _image_names(rcfg, scfg))
         written.append(path)
     plt.close(fig)
     return written

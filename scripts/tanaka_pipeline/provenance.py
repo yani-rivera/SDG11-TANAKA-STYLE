@@ -11,7 +11,7 @@ from pathlib import Path
 
 from . import __version__
 
-PACKAGES = ["numpy", "scipy", "rasterio", "matplotlib", "contourpy", "PyYAML"]
+PACKAGES = ["numpy", "scipy", "rasterio", "matplotlib", "contourpy", "PyYAML", "shapely", "pyogrio", "Pillow"]
 
 
 def _git_commit(root):

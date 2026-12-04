@@ -1,0 +1,120 @@
+# Tanaka (illuminated contours) pipeline configuration - CREAM PAPER template.
+# Warm cream paper, ink-brown text and shadows, palette custom:crema_salvia
+# (sage valleys, sand slopes, clay peaks; passes the colour-vision and line-contrast checks).
+# Use: python scripts/run.py --config config/config_cream.yaml --area <AREA_ID>
+# Place names and bounding boxes live in catalogs/areas.csv, not here.
+
+area_id: TGU
+areas_catalog: catalogs/areas.csv
+
+dem:
+  # "copernicus" reads Copernicus GLO-30 COG tiles over HTTPS (only the window needed).
+  # "local" reads a GeoTIFF from local_path (any CRS; it is reprojected).
+  source: copernicus
+  local_path: data/raw/dem.tif
+  local_origin:             # REQUIRED when source is local: where the GeoTIFF was obtained
+    name:                   # dataset, e.g. Copernicus DEM GLO-30, SRTM GL1, ALOS AW3D30, a survey
+    url:                    # where you downloaded it (or a reference / DOI)
+    obtained:               # date, e.g. 2026-12-01 (recommended)
+    license:                # licence of the data (recommended)
+    credit:                 # credit line the licence asks for (recommended; also put it in render.credits)
+  copernicus_url_template: "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_{lat}_00_{lon}_00_DEM/Copernicus_DSM_COG_10_{lat}_00_{lon}_00_DEM.tif"
+  cache_dir: data/raw
+  resolution_m: 30
+
+preprocess:
+  smooth_sigma_px: 1.5      # Gaussian smoothing before contouring (0 = off)
+
+contours:
+  interval_m: 50            # contour spacing
+  min_vertices: 6           # drop tiny contour fragments
+
+tanaka:
+  light_azimuth_deg: 315    # direction the light comes FROM (315 = northwest)
+  light_color: "#f4f1e8"
+  dark_color: "#1b2433"
+  lines_from_palette: true   # light/dark lines come from custom:crema_salvia
+  width_min: 0.15
+  width_max: 0.9
+
+shadow:
+  mode: lines               # none | lines (drop shadow under contours) | terrace (stepped paper layers)
+  # warm ink-brown shadows read as ink on paper; keep them light on a cream poster
+  layers:
+    - { color: "#3a2c20", alpha: 0.28, distance_pt: 0.8, softness_steps: 2, width_scale: 1.2 }
+    - { color: "#3a2c20", alpha: 0.12, distance_pt: 2.5, softness_steps: 4, width_scale: 2.0 }
+
+render:
+  fill_colormap: custom:crema_salvia
+  # fill_colormap: custom:teal_crema      # teal water to cream (shadows: #0e2529)
+  # fill_colormap: custom:morado_crema    # dusk purple to cream (shadows: #1a1226)
+  # or a palette name (see: python scripts/palettes_cli.py list):
+  # fill_colormap: crameri:bamako
+  # fill_colormap: custom:pinar_amanecer
+  # fill_colormap: {spec: crameri:oleron, ramp_range: [0.55, 0.95], n: 9, reverse: false}
+  poster_check: false       # true: colour-blind / greyscale / phone views of the map in checks/
+  # Optional graph under the map (adds a band to the poster and a CSV to the run):
+  elevation_graph:
+    show: true              # the elevation graph is on in this template
+    kind: profile           # profile (cross-section A-A') | histogram (land by elevation)
+    height_in: 1.8          # height of the graph band
+    profile:
+      line: auto            # auto (through the centre) or {from: [lon, lat], to: [lon, lat]}
+      azimuth_deg: 90       # auto line direction: 0 = north-south, 90 = west-east
+      samples: 600
+      show_on_map: true     # draw the A-A' line on the map
+    histogram:
+      style: bars           # bars | lollipop
+      unit: percent         # percent | km2
+  fill_alpha: 1.0
+  background: "#f3ecdd"     # warm cream paper
+  title_color: "#2b2620"    # warm ink
+  figure_width_in: 10
+  dpi: 300
+  formats: [png]            # add pdf and/or svg for editing in Affinity, Illustrator, Inkscape
+  font_family: DejaVu Sans  # ships with matplotlib (TrueType, same on every OS); install it to edit text
+  editable:
+    rasterize_shadows: true # in pdf/svg, flatten only the soft shadows to an image (light files);
+                            # lines, text, legend stay vector. false = everything vector (heavy)
+  credits: >-
+    Copernicus DEM GLO-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018,
+    provided under COPERNICUS by the European Union and ESA
+
+export:
+  # The map as GIS data: contour lines, elevation bands and the styled Tanaka segments.
+  formats: [gpkg]           # gpkg (one file, all layers, UTM) | geojson (one file per layer, WGS84)
+  layers: [contours, bands, tanaka]   # also: profile (the A-A' line, when the profile graph is on)
+  index_every: 5            # every 5th contour is flagged index_contour = 1 (thicker in QGIS)
+  geojson_decimals: 6       # coordinate decimals in GeoJSON (6 = about 10 cm)
+
+viewer:
+  # One self-contained interactive HTML per run (no internet needed to open it).
+  make: true
+  max_px: 2000              # longest side of the map image in the viewer
+  value_px: 600             # detail of the tap-to-read elevation grid
+  contours: true            # contour lines as a switchable overlay
+  contour_tolerance_m: 15   # thin the overlay lines (smaller file)
+  roads_opacity: 0.6        # roads drawn on top of everything; slider in the viewer
+
+roads:
+  # Roads in the viewer, from OpenStreetMap (embedded lines, not online tiles).
+  show: true
+  source: osm               # osm (Overpass API, cached) | local (a GeoJSON of lines)
+  classes: [motorway, trunk, primary, secondary, tertiary]   # add residential for streets
+  overpass_url: https://overpass-api.de/api/interpreter
+  cache_dir: data/raw/roads
+  local_path: data/local/roads.geojson
+
+report:
+  # A human-readable PDF per run: settings, data, credits, licences, how to cite.
+  make: true
+  map_license: CC BY 4.0    # licence stated for the maps and data of each run
+  # author: ...             # default: the authors in CITATION.cff
+
+palettes:
+  library: catalogs/palettes_custom.yaml   # your saved palettes
+  # checks: {min_line_contrast: 15, min_lightness_span: 30}   # optional thresholds
+
+output:
+  dir: output
+  run_log: output/run_log.csv

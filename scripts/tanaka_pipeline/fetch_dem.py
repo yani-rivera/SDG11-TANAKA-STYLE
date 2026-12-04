@@ -71,6 +71,37 @@ def fetch_copernicus(cfg, area, refresh=False):
     return out, urls, "downloaded"
 
 
+COPERNICUS_ORIGIN = {
+    "name": "Copernicus DEM GLO-30",
+    "url": "https://copernicus-dem-30m.s3.amazonaws.com/",
+    "obtained": "read over HTTPS by this pipeline (bounding-box window of each tile)",
+    "license": "Copernicus DEM licence (free for any use with attribution)",
+}
+REQUIRED_ORIGIN = ("name", "url")
+
+
+def dem_origin(cfg):
+    """Where the elevation data comes from, for provenance, the report and the map credit.
+
+    For a local GeoTIFF the config must say what it is and where it was obtained
+    (dem.local_origin.name and .url); otherwise ValueError, before anything is processed."""
+    dcfg = cfg["dem"]
+    if dcfg["source"] == "copernicus":
+        return dict(COPERNICUS_ORIGIN)
+    origin = dcfg.get("local_origin") or {}
+    missing = [k for k in REQUIRED_ORIGIN if not str(origin.get(k) or "").strip()]
+    if missing:
+        raise ValueError(
+            "dem.source is local, so say where the GeoTIFF was obtained - add to the config:\n"
+            "  dem:\n    local_origin:\n"
+            "      name: <dataset, e.g. Copernicus DEM GLO-30, SRTM GL1, ALOS AW3D30, a survey>\n"
+            "      url: <where you downloaded it, or a reference/DOI if it was not downloaded>\n"
+            "      obtained: <date, e.g. 2026-12-01>      # recommended\n"
+            "      license: <licence of the data>         # recommended\n"
+            f"Missing: {', '.join('local_origin.' + k for k in missing)}")
+    return {k: str(v).strip() for k, v in origin.items() if v is not None}
+
+
 def get_dem(cfg, area, refresh=False):
     """Return (path_to_dem, list_of_sources, cache_status) per cfg['dem']['source']."""
     source = cfg["dem"]["source"]
