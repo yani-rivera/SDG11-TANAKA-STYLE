@@ -6,6 +6,8 @@ Road data © OpenStreetMap contributors, ODbL.
 """
 
 import json
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -15,6 +17,9 @@ from .config import resolve
 DEFAULTS = {"show": True, "source": "osm",
             "classes": ["motorway", "trunk", "primary", "secondary", "tertiary"],
             "overpass_url": "https://overpass-api.de/api/interpreter",
+            "overpass_mirrors": ["https://overpass.kumi.systems/api/interpreter",
+                                 "https://overpass.private.coffee/api/interpreter"],
+            "retries": 2, "retry_wait_s": 10,
             "cache_dir": "data/raw/roads", "local_path": "data/local/roads.geojson",
             "timeout_s": 90}
 RANK = {"motorway": 1.0, "trunk": 0.9, "primary": 0.8, "secondary": 0.6, "tertiary": 0.45,
@@ -50,6 +55,36 @@ def _overpass(url, area, classes, timeout_s):
     return {"type": "FeatureCollection", "features": feats}
 
 
+RETRY_HTTP = {429, 502, 503, 504}
+
+
+def _fetch_with_fallback(rcfg, area):
+    """Try the main Overpass server, then the mirrors; retry busy answers with a wait.
+    Returns (FeatureCollection, url that answered) or raises the last error."""
+    urls = [rcfg["overpass_url"]] + [u for u in rcfg.get("overpass_mirrors") or []
+                                     if u != rcfg["overpass_url"]]
+    for u in urls:
+        if not u.startswith("https://"):
+            raise ValueError(f"roads: Overpass URLs must use https:// ({u})")
+    last = None
+    for url in urls:
+        for attempt in range(int(rcfg["retries"]) + 1):
+            try:
+                return _overpass(url, area, rcfg["classes"], rcfg["timeout_s"]), url
+            except urllib.error.HTTPError as e:
+                last = e
+                if e.code not in RETRY_HTTP:
+                    break                                  # not a busy server: next mirror
+            except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
+                last = e
+            if attempt < int(rcfg["retries"]):
+                wait = float(rcfg["retry_wait_s"]) * (attempt + 1)
+                print(f"      roads: {url.split('/')[2]} busy ({last}); retrying in {wait:.0f} s")
+                time.sleep(wait)
+        print(f"      roads: {url.split('/')[2]} did not answer; trying the next server")
+    raise last
+
+
 def get_roads(cfg, area, refresh=False):
     """(FeatureCollection or None, source). Never stops the run: on failure, no roads."""
     rcfg = roads_config(cfg)
@@ -68,8 +103,6 @@ def get_roads(cfg, area, refresh=False):
         except ValueError:
             shown = path.name
         return fc, shown
-    if not rcfg["overpass_url"].startswith("https://"):
-        raise ValueError("roads.overpass_url must use https://")
     cache = resolve(cfg, rcfg["cache_dir"])
     cache.mkdir(parents=True, exist_ok=True)
     tag = f"{area['west']:.3f}_{area['south']:.3f}_{area['east']:.3f}_{area['north']:.3f}"
@@ -81,13 +114,16 @@ def get_roads(cfg, area, refresh=False):
         return fc, f"cache:{out.name}"
     print("      roads: OpenStreetMap via Overpass")
     try:
-        fc = _overpass(rcfg["overpass_url"], area, rcfg["classes"], rcfg["timeout_s"])
+        fc, used = _fetch_with_fallback(rcfg, area)
     except (OSError, ValueError) as e:
-        print(f"      roads: could not reach Overpass ({e}); viewer made without roads")
+        print(f"      roads: no Overpass server answered ({e}); viewer made without roads. "
+              "Run again later - the roads are cached once they arrive.")
         return None, None
+    if used != rcfg["overpass_url"]:
+        print(f"      roads: answered by mirror {used.split('/')[2]}")
     print(f"      roads: {len(fc['features'])} line(s) "
           f"({', '.join(rcfg['classes'])})" + ("" if fc["features"] else
           " - none found in this box; add classes such as unclassified or residential"))
     with open(out, "w", encoding="utf-8") as f:
         json.dump(fc, f, ensure_ascii=False)
-    return fc, rcfg["overpass_url"]
+    return fc, used

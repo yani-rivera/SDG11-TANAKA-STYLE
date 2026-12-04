@@ -44,9 +44,17 @@ Added
 - The viewer's panel, buttons and scale box take their colours from the poster background,
   so light (cream) posters get a readable light viewer. Lollipop stems and dots, and bar
   edges, get an ink outline so pale palette colours stay visible on light paper.
+- Colours from the palette: `render.background: auto | auto-light | auto-dark` tints the
+  poster background from the palette (paper tinted by its lightest colour, or a deep shade
+  of its darkest), and `render.title_color: auto` picks dark ink or light text by WCAG
+  contrast, at least 7:1. The choice and its contrast go to provenance and the run report;
+  the viewer, legend, credits and graph follow automatically.
 - Viewer: street names along the roads (OpenStreetMap `ref` and `name`), following each
   road's curve, always left to right, with a halo; shown on the longest pieces of each named
   road only, at a constant on-screen size once there is room; "Road names" toggle.
+- Roads: busy Overpass answers (429/502/503/504) and timeouts are retried with a growing
+  wait, then public mirrors are tried in order (`roads.overpass_mirrors`); the server that
+  answered is recorded. If none answers, the viewer is still made, without roads.
 - `render.font_family` (default DejaVu Sans, shipped with matplotlib): the same font on
   every OS, embedded cleanly in PDF.
 - Dependency: Pillow (already installed with matplotlib; now listed).

@@ -187,6 +187,15 @@ def build_report(record, cfg, run_dir, poster_png=None):
                           f"{t['width_max']} pt; lit {t['light_color']}, shaded {t['dark_color']}"),
                 ("Shadows", f"{sh.get('mode', 'none')}, {len(sh.get('layers', []))} layer(s)")]
         rows += _palette_rows(stats)
+        th = stats.get("theme") or {}
+        if th:
+            parts = []
+            if "background" in th:
+                parts.append(f"background {th['background']['chosen']} ({th['background']['spec']})")
+            if "title_color" in th:
+                tc = th["title_color"]
+                parts.append(f"text {tc.get('chosen', tc['spec'])}, contrast {tc['contrast']}:1")
+            rows.append(("Colours from palette", "; ".join(parts)))
         g = stats.get("elevation_graph")
         if g and g.get("kind") == "profile":
             (lo0, la0), (lo1, la1) = g["from_lonlat"], g["to_lonlat"]

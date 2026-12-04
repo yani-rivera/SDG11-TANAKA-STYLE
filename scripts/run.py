@@ -23,6 +23,7 @@ from tanaka_pipeline import export as vec                                     # 
 from tanaka_pipeline.interval import resolve_interval                         # noqa: E402
 from tanaka_pipeline.provenance import write_provenance, append_run_log      # noqa: E402
 from tanaka_pipeline.colors import resolve_colors, PaletteError               # noqa: E402
+from tanaka_pipeline.theme import apply_theme                                 # noqa: E402
 from tanaka_pipeline.palettes.sources import SHORT_CITATIONS                  # noqa: E402
 
 
@@ -46,8 +47,13 @@ def main():
         sys.exit(str(e))
     try:
         resolve_colors(cfg)          # palette names -> hex lists (+ citation, check)
-    except PaletteError as e:
+        theme = apply_theme(cfg)     # 'auto' background / title colour from the palette
+    except (PaletteError, ValueError) as e:
         sys.exit(str(e))
+    if theme:
+        print(f"      theme: background {cfg['render']['background']}, "
+              f"text {cfg['render']['title_color']}"
+              + (f" (contrast {theme['title_color']['contrast']}:1)" if 'title_color' in theme else ""))
     fill = cfg["_palette_info"].get("render.fill_colormap", {})
     if fill.get("source") in SHORT_CITATIONS:      # credit the palette on the map itself
         base = " ".join(cfg["render"]["credits"].split()).rstrip()
@@ -157,6 +163,7 @@ def main():
         "n_segments": int(len(facing)),
         "palette_sources": cfg["_palette_info"],
         "dem_origin": origin,
+        "theme": theme,
     }
     if graph is not None:
         stats["elevation_graph"] = summary(graph)

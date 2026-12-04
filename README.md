@@ -119,6 +119,8 @@ each map.
 | hide the legend, scale bar or north star | `render.color_scale: {show: false}` (same for `scale_bar`, `north_star`) |
 | colour-blind / phone check | `render.poster_check: true` |
 | deliver the contour lines as GIS data | `export.formats: [gpkg]` and/or `[geojson]` (see GIS layers) |
+| background and title colours chosen from the palette | `render.background: auto-light` (or `auto-dark`, `auto`) and `render.title_color: auto` |
+| a light, cream-paper poster | `--config config/config_cream.yaml` (palette `custom:crema_salvia`) |
 | a poster to edit in Affinity / Illustrator / Inkscape | `render.formats: [png, pdf, svg]` (see Edit the poster) |
 | a readable summary of the run (settings, credits, licences, citation) | on by default: `report_<area>.pdf` (see Run report) |
 | an interactive version | on by default: `tanaka_<area>.html` in the run folder (see Interactive viewer) |
@@ -167,6 +169,8 @@ each map.
 | `export.layers` | contours, bands, tanaka | Which layers: `contours`, `bands`, `tanaka`, `profile`. |
 | `export.index_every` | `5` | Every Nth contour gets `index_contour = 1`. |
 | `export.geojson_decimals` | `6` | Coordinate decimals in GeoJSON (6 ≈ 10 cm). |
+| `render.background` | `#2b3a42` | A hex colour, or `auto-light` (paper tinted by the palette's lightest colour), `auto-dark` (deep shade of its darkest), `auto` (whichever contrasts more with the map). |
+| `render.title_color` | `#f4f1e8` | A hex colour, or `auto`: dark ink or light text, whichever contrasts more with the background (at least 7:1). |
 | `render.font_family` | `DejaVu Sans` | Poster font (ships with matplotlib, same on every OS). |
 | `render.editable.rasterize_shadows` | `true` | In PDF/SVG, flatten only the soft shadows to an image; lines and text stay vector. |
 | `report.make` | `true` | Write the PDF run report. |

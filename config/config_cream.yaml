@@ -67,8 +67,9 @@ render:
       style: bars           # bars | lollipop
       unit: percent         # percent | km2
   fill_alpha: 1.0
-  background: "#f3ecdd"     # warm cream paper
-  title_color: "#2b2620"    # warm ink
+  background: "#f3ecdd"     # warm cream paper; or auto-light: paper tinted by the palette
+                            # (auto-dark: deep shade of the palette; auto: highest contrast)
+  title_color: "#2b2620"    # warm ink; or auto: ink or light text by contrast (>= 7:1)
   figure_width_in: 10
   dpi: 300
   formats: [png]            # add pdf and/or svg for editing in Affinity, Illustrator, Inkscape

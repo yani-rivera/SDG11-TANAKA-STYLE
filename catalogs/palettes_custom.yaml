@@ -38,6 +38,57 @@ palettes:
     kind: tanaka
     light: '#f2f6fa'
     shadow: '#111a27'
+  burdeos_crema:
+    check:
+      passed: false
+      warnings:
+      - Highlight lines too close to the brightest ground colour.
+    colors:
+    - '#70284a'
+    - '#9c3f5d'
+    - '#c8586c'
+    - '#ee8a82'
+    - '#f5ba98'
+    - '#fbe6c5'
+    created: '2026-12-04T19:26:55+00:00'
+    description: Plum valleys warming to cream paper (CARTO BurgYl, reversed, 6 of 7)
+    kind: tanaka
+    light: '#ffffff'
+    shadow: '#200b15'
+  burdeos_rosa:
+    check:
+      passed: false
+      warnings:
+      - Highlight lines too close to the brightest ground colour.
+    colors:
+    - '#672044'
+    - '#8b3058'
+    - '#ad466c'
+    - '#e38191'
+    - '#f4a3a8'
+    - '#ffc6c4'
+    created: '2026-12-04T19:26:55+00:00'
+    description: Deep wine valleys to blush peaks (CARTO Burg, reversed, 6 of 7)
+    kind: tanaka
+    light: '#ffffff'
+    shadow: '#1f0a14'
+  coral_durazno:
+    check:
+      passed: false
+      warnings:
+      - Highlight lines too close to the brightest ground colour.
+    colors:
+    - '#b13f64'
+    - '#ca5268'
+    - '#dd686c'
+    - '#f19c7c'
+    - '#f5b78e'
+    - '#f6d2a9'
+    created: '2026-12-04T19:26:56+00:00'
+    description: Rose coral valleys to peach light (CARTO RedOr, reversed, 6 of 7)
+    kind: tanaka
+    light: '#ffffff'
+    shadow: '#2e0f1b'
   crema_salvia:
     check:
       passed: true
@@ -70,6 +121,24 @@ palettes:
     kind: tanaka
     light: '#ffffff'
     shadow: '#0d0815'
+  naranja_miel:
+    check:
+      passed: false
+      warnings:
+      - 'Small lightness span (27): weak in greyscale.'
+      - Highlight lines too close to the brightest ground colour.
+    colors:
+    - '#ee4d5a'
+    - '#f66356'
+    - '#f97b57'
+    - '#f3ad6a'
+    - '#efc47e'
+    - '#ecda9a'
+    created: '2026-12-04T19:26:56+00:00'
+    description: Sunset coral valleys to honey peaks (CARTO OrYel, reversed, 6 of 7)
+    kind: tanaka
+    light: '#ffffff'
+    shadow: '#3a1214'
   papel_tinta:
     colors:
     - '#8c8c86'
