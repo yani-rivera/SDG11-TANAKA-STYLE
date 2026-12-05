@@ -1,19 +1,28 @@
 # Changelog
 
-## 1.4.2 (unreleased)
+## 1.4.3 (2026-12-05)
+
+Fixed
+- Map edges: thin slivers along the edges of the UTM frame had no elevation data (the
+  frame is a little larger than the lon/lat box the DEM is cut to). Filled with the nearest
+  value they became stripes, and their contours showed as a dark band along the right edge
+  of real maps. Edge rows and columns with no data are now trimmed before filling (at most
+  10% a side), so the map shows real data only. No new download is needed.
+
+## 1.4.2 (2026-12-05)
 
 Fixed
 - Viewer: zoom buttons 44 px (touch size on phones); the signature sits on a small panel with
   a 30 px logo, as in the drought and flood viewers, so it reads on any terrain.
 
-## 1.4.1 (unreleased)
+## 1.4.1 (2026-12-05)
 
 Fixed
 - Viewer: roads are clipped to the map frame, so lines and names no longer spill past the edge.
 - Viewer: road names sit on a smoothed, fairly straight stretch of each road (no bend sharper
   than 35°), so letters no longer pile up on hairpins; a name shows only when it fits whole.
 
-## 1.4.0 (unreleased)
+## 1.4.0 (2026-12-05)
 
 Added
 - `locator`: a locator (context) map — the country, its departments, the department(s) the
