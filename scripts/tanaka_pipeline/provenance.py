@@ -71,7 +71,7 @@ def write_provenance(cfg, area, run_id, run_dir, dem_path, dem_sources, outputs,
         "stats": stats,
     }
     with open(Path(run_dir) / "provenance.json", "w", encoding="utf-8") as f:
-        json.dump(record, f, indent=2, ensure_ascii=False)
+        json.dump(record, f, indent=2, ensure_ascii=False, default=str)  # YAML dates -> "YYYY-MM-DD"
     return record
 
 

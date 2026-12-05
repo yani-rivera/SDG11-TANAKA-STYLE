@@ -147,7 +147,10 @@ def build_report(record, cfg, run_dir, poster_png=None):
 
         doc.heading("What was made")
         for o in record["outputs"]:
-            doc.para(f"• {Path(o).name} — {DESCRIBE.get(Path(o).suffix, 'file')}", indent=0.1)
+            name = Path(o).name
+            what = (f"locator map, {Path(o).suffix[1:]}" if name.startswith("locator_")
+                    else DESCRIBE.get(Path(o).suffix, 'file'))
+            doc.para(f"• {name} — {what}", indent=0.1)
         doc.para("• provenance.json — everything below, machine-readable", indent=0.1)
         doc.para(f"\u2022 {out.name} \u2014 this report", indent=0.1)
 
@@ -176,6 +179,18 @@ def build_report(record, cfg, run_dir, poster_png=None):
                                       f"(after reprojection and smoothing)")])
         if src == "local" and og.get("credit"):
             doc.para(f"Data credit required by the source: {og['credit']}", size=SMALL)
+
+        lo = stats.get("locator")
+        if lo:
+            bo = lo.get("boundaries_origin") or {}
+            doc.heading("Boundaries (locator map)")
+            doc.rows([("Dataset", bo.get("name", "not stated")),
+                      ("Obtained from", bo.get("url", "not stated")),
+                      ("When", bo.get("obtained", "not stated")),
+                      ("Data licence", bo.get("license", "not stated")),
+                      ("Local file", lo["boundaries_file"]
+                       + (f", layer {lo['boundaries_layer']}" if lo.get("boundaries_layer") else "")),
+                      ("File SHA-256", lo["boundaries_sha256"])])
 
         doc.heading("Settings")
         t, sh = c["tanaka"], c.get("shadow") or {}
@@ -212,6 +227,15 @@ def build_report(record, cfg, run_dir, poster_png=None):
         if v:
             rows.append(("Viewer", f"{v['file']}; roads: {v.get('roads', 0)} line(s)"
                                    + (f" from {v['roads_source']}" if v.get("roads_source") else "")))
+        if lo:
+            where = []
+            if lo["inset"]:
+                where.append(f"inset, {lo['corner']}")
+            if lo["standalone"]:
+                where.append("standalone figure")
+            rows.append(("Locator map", f"{'; '.join(where)}; highlighted: "
+                                        f"{', '.join(lo['highlight']) or 'none'}"
+                                        f" (field {lo.get('name_field') or 'none'})"))
         rows.append(("Poster", f"{c['render']['figure_width_in']} in wide, {c['render']['dpi']} dpi, "
                                f"formats {', '.join(c['render']['formats'])}"))
         doc.rows(rows)
@@ -228,6 +252,10 @@ def build_report(record, cfg, run_dir, poster_png=None):
 
         doc.heading("Credits and licences")
         doc.para(f"Elevation: {' '.join(c['render']['credits'].split())}")
+        if lo:
+            bo = lo.get("boundaries_origin") or {}
+            doc.para(f"Boundaries (locator map): {bo.get('credit') or bo.get('name', '')}"
+                     + (f", {bo['license']}" if bo.get("license") else "") + ".")
         if v and v.get("roads"):
             doc.para("Roads (viewer): © OpenStreetMap contributors, available under the Open "
                      "Database License (ODbL).")

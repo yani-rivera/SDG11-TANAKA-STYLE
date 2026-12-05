@@ -20,9 +20,14 @@ header p{margin:2px 0 0;opacity:.85;font-size:14px}
 #map.drag{cursor:grabbing}
 #map:focus-visible{outline:2px solid #ffd27a;outline-offset:-2px}
 .zoom{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}
-.zoom button{width:40px;height:40px;font-size:20px}
+.zoom button{width:44px;height:44px;font-size:20px}
 .scale{position:absolute;left:12px;bottom:12px;background:var(--panel);opacity:.9;border-radius:6px;
   padding:4px 8px 6px;font-size:12px}
+.sig{position:absolute;right:12px;bottom:12px;display:flex;align-items:center;gap:8px;
+  font-size:12px;pointer-events:none;background:var(--panel);border-radius:6px;padding:4px 8px;
+  max-width:60%}
+.sig img{height:30px;width:auto;flex:none}
+[hidden]{display:none !important}
 .scale .bar{height:5px;border:1px solid var(--text);border-top:none;margin-top:2px}
 button{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;
   font:inherit;cursor:pointer;min-height:40px}
@@ -39,7 +44,9 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid #ffd2
 h2{font-size:14px;margin:16px 0 4px;font-weight:600;opacity:.95}
 svg.chart{width:100%;height:auto;display:block}
 .files a{color:var(--text);font-size:13px;display:inline-block;margin:2px 8px 2px 0}
-.credits{font-size:11.5px;opacity:.7;margin-top:14px}
+.credits{font-size:12px;opacity:.75;margin-top:14px}
+.cite{font-size:13px;opacity:.9}
+.cite a{color:var(--text);word-break:break-all}
 .hint{font-size:13px;opacity:.75}
 @media (max-width:900px),(orientation:portrait){
   .wrap{grid-template-columns:1fr;grid-template-rows:62vh auto;height:auto}
@@ -64,6 +71,7 @@ svg.chart{width:100%;height:auto;display:block}
       <button id="zout" aria-label="Zoom out">&minus;</button>
       <button id="zreset" aria-label="Reset view">&#8634;</button>
     </div>
+    <div class="sig" id="sig" hidden><img id="sigLogo" alt="" hidden><span id="sigText"></span></div>
     <div class="scale" aria-hidden="true"><span id="scaleLab"></span><div class="bar" id="scaleBar"></div></div>
   </div>
   <div class="panel">
@@ -78,6 +86,7 @@ svg.chart{width:100%;height:auto;display:block}
     </div>
     <div class="legend"><div class="lab">Elevation (m)</div><div class="bands" id="bands"></div><div class="ticks" id="ticks"></div></div>
     <div id="chartBox"></div>
+    <div id="citeBox" hidden><h2>How to cite</h2><div class="cite" id="cite"></div></div>
     <h2>Data files</h2>
     <div class="files" id="files"></div>
     <div class="credits" id="credits"></div>
@@ -129,12 +138,12 @@ svg.chart{width:100%;height:auto;display:block}
                         "paint-order": "stroke", "stroke-linejoin": "round"}, svg);
   var nameLabels = [];
   D.roads.forEach(function (r, i) {
-    if (!r.l || !r.n) { return; }
+    if (!r.ld || !r.n) { return; }
     var id = "rd" + i;
-    el("path", {id: id, d: r.d, fill: "none", stroke: "none"}, gNames);
+    el("path", {id: id, d: r.ld, fill: "none", stroke: "none"}, gNames);
     var t = el("text", {}, gNames), tp = el("textPath", {href: "#" + id, startOffset: "50%"}, t);
     tp.textContent = r.n;
-    nameLabels.push({t: t, len: r.len});
+    nameLabels.push({t: t, len: r.ll, chars: r.n.length});
   });
   if (!nameLabels.length) { document.getElementById("roadNamesToggle").setAttribute("hidden", ""); }
   document.getElementById("showRoadNames").addEventListener("change", function (e) {
@@ -171,7 +180,8 @@ svg.chart{width:100%;height:auto;display:block}
       o.t.setAttribute("font-size", 12 * px);
       o.t.setAttribute("stroke-width", 3 * px);
       o.t.setAttribute("dy", 4 * px);
-      o.t.setAttribute("display", o.len / px > 120 ? "inline" : "none");
+      // show only when the whole name fits on its path (about 7 px a letter at 12 px)
+      o.t.setAttribute("display", o.len / px > o.chars * 7 + 24 ? "inline" : "none");
     });
     profLabels.forEach(function (t) { t.setAttribute("font-size", 15 * px); t.setAttribute("stroke-width", 3 * px); t.setAttribute("dy", 5 * px); });
     gTap.querySelectorAll("circle").forEach(function (c) { c.setAttribute("r", 6 * px); });
@@ -317,9 +327,26 @@ svg.chart{width:100%;height:auto;display:block}
   document.getElementById("showRoads").addEventListener("change", function (e) { gRoads.setAttribute("display", e.target.checked ? "inline" : "none"); });
   document.getElementById("showContours").addEventListener("change", function (e) { gCont.setAttribute("display", e.target.checked ? "inline" : "none"); });
   document.getElementById("showProfile").addEventListener("change", function (e) { gProf.setAttribute("display", e.target.checked ? "inline" : "none"); });
+  if (D.signature) {
+    var sg = document.getElementById("sig");
+    txt("sigText", D.signature.text || "");
+    if (D.signature.logo) { var sl = document.getElementById("sigLogo"); sl.src = D.signature.logo; sl.hidden = false; }
+    sg.style.setProperty("opacity", String(Math.max(0.85, Math.min(1, D.signature.opacity || 0.6))));
+    sg.hidden = false;
+  }
+  if (D.cite && D.cite.text) {
+    var cb = document.getElementById("cite"), ct = document.createElement("span");
+    ct.textContent = D.cite.text + (D.cite.doi ? " " : ""); cb.appendChild(ct);
+    if (D.cite.doi && /^10\.\d{4,9}\/[-._;()\/:A-Za-z0-9]+$/.test(D.cite.doi)) {
+      var da = document.createElement("a"); da.href = "https://doi.org/" + D.cite.doi;
+      da.textContent = "https://doi.org/" + D.cite.doi; da.rel = "noopener noreferrer"; cb.appendChild(da);
+    }
+    document.getElementById("citeBox").hidden = false;
+  }
   var files = document.getElementById("files");
   D.files.forEach(function (f) {
-    var a = document.createElement("a"); a.href = encodeURI(f); a.textContent = f; a.setAttribute("download", ""); files.appendChild(a);
+    if (!/^[\w .()\-\u00C0-\u024F]+$/.test(f)) { return; }       // plain file names only, never a URL
+    var a = document.createElement("a"); a.href = "./" + encodeURIComponent(f); a.textContent = f; a.setAttribute("download", ""); files.appendChild(a);
   });
   fit();
 })();

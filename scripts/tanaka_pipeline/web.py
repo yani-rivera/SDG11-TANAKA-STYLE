@@ -39,6 +39,31 @@ def ui_colors(bg, text):
     line = "rgba(%d,%d,%d,.22)" % tuple(int(round(v * 255)) for v in t)
     return {"panel": hexp, "line": line}
 
+DOI_RE = r"^10\.\d{4,9}/[-._;()/:A-Za-z0-9]+$"
+
+
+def _signature(cfg):
+    from . import signature
+    return signature.viewer_data(cfg["render"]["title_color"])
+
+
+def _cite(cfg):
+    """{'text', 'doi'} from CITATION.cff, written like the run report's 'How to cite'."""
+    import re
+    from .report import _author, _citation, report_config
+    cit = _citation(cfg["_project_root"])
+    if not cit:
+        return None
+    who = _author(cit, report_config(cfg))
+    year = str(cit.get("date-released") or "")[:4]
+    text = (f"{who} ({year}). " if who else "") + str(cit.get("title", ""))
+    if cit.get("version"):
+        text += f" (version {cit['version']})"
+    text += " [Software]."
+    doi = str(cit.get("doi") or "").strip()
+    return {"text": " ".join(text.split()), "doi": doi if re.match(DOI_RE, doi) else ""}
+
+
 def viewer_config(cfg):
     return {**DEFAULTS, **(cfg.get("viewer") or {})}
 
@@ -87,34 +112,75 @@ def _contours(lines, transform, left, top, interval, index_every, tol):
     return out
 
 
-def _roads(fc, crs, left, top, tol, labels_per_name=3, min_label_m=600):
-    """Road lines in frame metres, with a 0..1 rank (motorway 1), a name for hover, and
-    `l` = 1 on the pieces chosen to carry a name label (the longest few of each name,
-    drawn left to right so the text is never upside down)."""
+def _straight_run(xy, max_turn_deg=35.0):
+    """Longest stretch of a line with no bend sharper than `max_turn_deg`: text laid on it
+    stays readable instead of piling letters up on hairpins."""
+    if len(xy) < 3:
+        return xy
+    seg = np.diff(xy, axis=0)
+    ang = np.arctan2(seg[:, 1], seg[:, 0])
+    turn = np.degrees(np.abs((np.diff(ang) + np.pi) % (2 * np.pi) - np.pi))
+    cuts = [0] + [i + 1 for i, t in enumerate(turn) if t > max_turn_deg] + [len(xy) - 1]
+    best, best_len = xy, -1.0
+    for a, b in zip(cuts[:-1], cuts[1:]):
+        run = xy[a:b + 1]
+        if len(run) < 2:
+            continue
+        L = float(np.hypot(*np.diff(run, axis=0).T).sum())
+        if L > best_len:
+            best, best_len = run, L
+    return best
+
+
+def _length(xy):
+    return float(np.hypot(*np.diff(xy, axis=0).T).sum()) if len(xy) > 1 else 0.0
+
+
+def _roads(fc, crs, left, top, tol, frame_w, frame_h, labels_per_name=3, min_label_m=600):
+    """Road lines in frame metres, clipped to the map frame, with a 0..1 rank (motorway 1)
+    and a name for hover. The pieces chosen to carry a name label (the longest few of each
+    name) also get `ld`, a smoothed and fairly straight label path drawn left to right so
+    the text is never upside down or bunched on bends, and `ll`, its length."""
     out = []
     if not fc:
         return out
+    from shapely.geometry import LineString, box
+    frame = box(0.0, 0.0, float(frame_w), float(frame_h))
+    label_tol = max(4 * tol, min(frame_w, frame_h) / 120.0)
     for feat in fc["features"]:
         coords = np.asarray(feat["geometry"]["coordinates"], dtype="float64")
         if coords.ndim != 2 or len(coords) < 2:
             continue
         xs, ys = warp_transform("EPSG:4326", crs, coords[:, 0].tolist(), coords[:, 1].tolist())
-        xy = _thin(np.column_stack([np.asarray(xs) - left, top - np.asarray(ys)]), tol)
-        if xy[-1, 0] < xy[0, 0]:                 # run left to right, for readable labels
-            xy = xy[::-1]
+        full = np.column_stack([np.asarray(xs) - left, top - np.asarray(ys)])
+        clipped = LineString(full).intersection(frame)
+        parts = getattr(clipped, "geoms", [clipped])
         p = feat["properties"]
         label = " ".join(v for v in (p.get("ref", ""), p.get("name", "")) if v)
-        length = float(np.hypot(*np.diff(xy, axis=0).T).sum())
-        out.append({"d": "M" + " L".join(f"{x:.0f} {y:.0f}" for x, y in xy),
-                    "w": RANK.get(p.get("highway", ""), 0.2), "n": label, "len": length, "l": 0})
+        for part in parts:
+            if part.is_empty or part.geom_type != "LineString" or len(part.coords) < 2:
+                continue
+            xy = _thin(np.asarray(part.coords), tol)
+            if len(xy) < 2:
+                continue
+            out.append({"d": "M" + " L".join(f"{x:.0f} {y:.0f}" for x, y in xy),
+                        "w": RANK.get(p.get("highway", ""), 0.2), "n": label,
+                        "len": _length(xy), "_geom": part})
     by_name = {}
     for r in out:
         if r["n"] and r["len"] >= min_label_m:
             by_name.setdefault(r["n"], []).append(r)
     for pieces in by_name.values():
         for r in sorted(pieces, key=lambda r: -r["len"])[:labels_per_name]:
-            r["l"] = 1
+            run = _straight_run(np.asarray(r["_geom"].simplify(label_tol).coords))
+            if run[-1, 0] < run[0, 0]:           # left to right, for readable labels
+                run = run[::-1]
+            ll = _length(run)
+            if ll >= min_label_m:
+                r["ld"] = "M" + " L".join(f"{x:.0f} {y:.0f}" for x, y in run)
+                r["ll"] = round(ll)
     for r in out:
+        r.pop("_geom", None)
         r["len"] = round(r["len"])
     out.sort(key=lambda r: r["w"])
     return out
@@ -155,17 +221,23 @@ def build_viewer(cfg, area, dem, transform, map_rgb, lines, interval, levels, cm
             "frame": {"w": round(float(fw), 1), "h": round(float(fh), 1)},
             "map": _png_uri(map_rgb), "elev": _elev_grid(dem, int(vcfg["value_px"])),
             "contours": contours, "interval": float(interval), "legend": legend,
-            "roads": _roads(roads_fc, crs, left, top, float(vcfg["contour_tolerance_m"])),
+            "roads": _roads(roads_fc, crs, left, top, float(vcfg["contour_tolerance_m"]), fw, fh),
             "roads_opacity": max(0.0, min(1.0, float(vcfg["roads_opacity"]))),
             "chart": chart, "colors": {"bg": rcfg["background"], "text": rcfg["title_color"],
                        **ui_colors(rcfg["background"], rcfg["title_color"])},
             "files": [Path(o).name for o in outputs if not str(o).endswith(".html")],
-            "credits": " ".join(credits.split())}
+            "credits": " ".join(credits.split()), "cite": _cite(cfg),
+            "signature": _signature(cfg)}
     html = TEMPLATE.read_text(encoding="utf-8")
-    payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
-    html = html.replace("__DATA__", payload)
+    # hashes come from the template itself, before any data goes in, so no text in the
+    # data (a road name, a title) can change what the policy allows
     script = html.split("<script>", 1)[1].split("</script>", 1)[0]
     style = html.split("<style>", 1)[1].split("</style>", 1)[0]
+    # every < > & in the data is written as a \\u escape, so the JSON block can never be
+    # closed or confused by its contents; JSON.parse gives the same text back
+    payload = (json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+               .replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026"))
+    html = html.replace("__DATA__", payload)
 
     def sha(s):
         return "sha256-" + base64.b64encode(hashlib.sha256(s.encode("utf-8")).digest()).decode()

@@ -7,6 +7,8 @@ Layers:
             lit (1/0), color_hex, width_pt - enough to rebuild the look in QGIS with
             data-defined colour and width
   profile   the A-A' line of the elevation graph, when the profile graph is on
+  extent    the map frame as a polygon (area_id, title, area_km2) - the footprint of the
+            map, e.g. to show it on a larger map in QGIS (the poster's locator box)
 
 Formats:
   gpkg      one GeoPackage with every layer, in the map's UTM CRS (metres)
@@ -21,9 +23,9 @@ import shapely
 from matplotlib.colors import BoundaryNorm, LinearSegmentedColormap, to_hex
 from rasterio.warp import transform as warp_transform
 
-LAYERS = ("contours", "bands", "tanaka", "profile")
+LAYERS = ("contours", "bands", "tanaka", "profile", "extent")
 FORMATS = ("gpkg", "geojson")
-DEFAULTS = {"formats": ["gpkg"], "layers": ["contours", "bands", "tanaka"],
+DEFAULTS = {"formats": ["gpkg"], "layers": ["contours", "bands", "tanaka", "extent"],
             "index_every": 5, "geojson_decimals": 6}
 
 
@@ -105,6 +107,17 @@ def profile_layer(graph):
                   "length_m": np.array([round(float(graph["dist_m"][-1]), 1)]),
                   "elev_min_m": np.array([float(graph["elev_m"].min())]),
                   "elev_max_m": np.array([float(graph["elev_m"].max())])}, "LineString"
+
+
+def extent_layer(dem, transform, area):
+    """The map frame (same rectangle as the poster and the locator box)."""
+    h, w = dem.shape
+    left, top = transform.c, transform.f
+    geom = shapely.box(left, top + h * transform.e, left + w * transform.a, top)
+    geoms = np.array([geom], dtype=object)
+    return geoms, {"area_id": np.array([area["area_id"]], dtype=object),
+                   "title": np.array([area["title"]], dtype=object),
+                   "area_km2": np.round(shapely.area(geoms) / 1e6, 2)}, "Polygon"
 
 
 def segment_levels(lines):

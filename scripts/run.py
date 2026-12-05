@@ -25,6 +25,7 @@ from tanaka_pipeline.provenance import write_provenance, append_run_log      # n
 from tanaka_pipeline.colors import resolve_colors, PaletteError               # noqa: E402
 from tanaka_pipeline.theme import apply_theme                                 # noqa: E402
 from tanaka_pipeline.palettes.sources import SHORT_CITATIONS                  # noqa: E402
+from tanaka_pipeline import locator as loc                                    # noqa: E402
 
 
 def main():
@@ -43,6 +44,9 @@ def main():
         gcfg = graph_config(cfg["render"])          # checked before any download
         ecfg = vec.export_config(cfg)
         origin = dem_origin(cfg)                     # where the elevation data comes from
+        lcfg = loc.locator_config(cfg)               # boundary file + its origin
+        from tanaka_pipeline import signature        # signature on posters and viewer
+        signature.configure(cfg)
     except ValueError as e:
         sys.exit(str(e))
     try:
@@ -60,6 +64,10 @@ def main():
         sep = " " if base.endswith((".", "!", "?")) else ". "
         cfg["render"]["credits"] = (f"{base}{sep}Colours: {fill['name']}, "
                                     f"{SHORT_CITATIONS[fill['source']]}.")
+    if lcfg["_on"]:                                # credit the boundaries on the map
+        base = " ".join(cfg["render"]["credits"].split()).rstrip()
+        sep = " " if base.endswith((".", "!", "?")) else ". "
+        cfg["render"]["credits"] = f"{base}{sep}{loc.credit_line(lcfg)}"
     for where, rec in cfg["_palette_info"].items():
         for w in (rec.get("check") or {}).get("warnings", []):
             print(f"      palette check ({where}): {w}")
@@ -84,6 +92,12 @@ def main():
     colors, widths = style_segments(facing, cfg["tanaka"])
 
     levels = contour_levels(dem, interval)
+    locator = None
+    if lcfg["_on"]:
+        try:
+            locator = {"bnd": loc.load_boundaries(lcfg, crs), "lc": lcfg}
+        except (ValueError, OSError) as e:
+            sys.exit(f"locator: {e}")
     graph, graph_csv = None, None
     if gcfg["show"]:
         try:
@@ -98,9 +112,21 @@ def main():
                          levels, area, cfg["render"],
                          cfg.get("shadow"), cfg["tanaka"]["light_azimuth_deg"],
                          run_dir / f"tanaka_{cfg['area_id']}",
-                         graph=graph, graph_h=float(gcfg["height_in"]))
+                         graph=graph, graph_h=float(gcfg["height_in"]), locator=locator)
     if graph_csv:
         outputs = list(outputs) + [graph_csv]
+    if locator is not None:
+        h, w = dem.shape
+        frame = (transform.c, transform.c + w * transform.a, transform.f + h * transform.e,
+                 transform.f)
+        if lcfg["standalone"]:
+            paths, locator["info"] = loc.standalone(locator["bnd"], lcfg, frame, area,
+                                                    cfg["render"],
+                                                    run_dir / f"locator_{cfg['area_id']}")
+            outputs = list(outputs) + paths
+        print(f"      locator: {', '.join(locator['info']['highlight']) or 'no unit highlighted'}"
+              f" ({'inset' if lcfg['show'] else 'no inset'}"
+              f"{', standalone figure' if lcfg['standalone'] else ''})")
 
     vector_counts = {}
     if ecfg["formats"]:
@@ -116,6 +142,8 @@ def main():
                                                 vec.segment_levels(lines))
         if "profile" in ecfg["layers"] and graph is not None and graph["kind"] == "profile":
             layers["profile"] = vec.profile_layer(graph)
+        if "extent" in ecfg["layers"]:
+            layers["extent"] = vec.extent_layer(dem, transform, area)
         try:
             vpaths, vector_counts = vec.write_layers(layers, crs, run_dir, cfg["area_id"], ecfg)
             outputs = list(outputs) + vpaths
@@ -146,7 +174,8 @@ def main():
 
     if cfg["render"].get("poster_check"):   # colour blindness, greyscale, phone size
         from tanaka_pipeline.palettes.poster_check import poster_sheet
-        for png in [str(p) for p in outputs if str(p).endswith(".png")]:
+        for png in [str(p) for p in outputs if str(p).endswith(".png")
+                    and not Path(p).name.startswith("locator_")]:
             files = poster_sheet(png, run_dir / "checks")
             outputs = list(outputs) + [files["sheet"], files["phone"]]
 
@@ -171,9 +200,23 @@ def main():
         stats["vector_features"] = vector_counts
     if viewer_info:
         stats["viewer"] = viewer_info
+    if locator is not None:
+        from tanaka_pipeline.provenance import file_sha256
+        stats["locator"] = {
+            "inset": bool(lcfg["show"]), "corner": lcfg["corner"] if lcfg["show"] else None,
+            "standalone": bool(lcfg["standalone"]),
+            "highlight": locator.get("info", {}).get("highlight", []),
+            "boundaries_file": Path(lcfg["_path"]).name,
+            "boundaries_sha256": file_sha256(lcfg["_path"]),
+            "boundaries_layer": lcfg["boundaries"].get("layer"),
+            "name_field": locator["bnd"]["name_field"],
+            "boundaries_origin": {k: str(v) for k, v in lcfg["boundaries"]["origin"].items()
+                                  if v is not None},
+        }
     record = write_provenance(cfg, area, run_id, run_dir, dem_path, dem_sources,
                               [str(p) for p in outputs], stats)
-    poster = next((str(p) for p in outputs if str(p).endswith(".png") and "checks" not in str(p)), None)
+    poster = next((str(p) for p in outputs if str(p).endswith(".png") and "checks" not in str(p)
+                   and not Path(p).name.startswith("locator_")), None)
     report = build_report(record, cfg, run_dir, poster)
     if report:                          # list the report in provenance.json too
         import json

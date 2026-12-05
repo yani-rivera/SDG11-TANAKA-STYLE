@@ -115,9 +115,13 @@ def histogram_data(dem, transform, levels, gcfg):
 
 
 def build(dem, transform, crs, levels, gcfg):
+    """Graph data; optional wording from elevation_graph.labels travels with it."""
     if gcfg["kind"] == "profile":
-        return profile_data(dem, transform, crs, gcfg)
-    return histogram_data(dem, transform, levels, gcfg)
+        data = profile_data(dem, transform, crs, gcfg)
+    else:
+        data = histogram_data(dem, transform, levels, gcfg)
+    data["labels"] = gcfg.get("labels") or {}
+    return data
 
 
 def write_csv(data, path):
@@ -159,7 +163,7 @@ def _style_axes(ax, color):
         ax.spines[side].set_alpha(0.5)
         ax.spines[side].set_linewidth(0.6)
     ax.tick_params(colors=color, labelsize=7, length=2, width=0.5)
-    ax.yaxis.set_major_formatter(lambda v, _: f"{v:,.0f}")
+    ax.yaxis.set_major_formatter(lambda v, _: f"{0.0 if abs(v) < 0.5 else v:,.0f}")  # no "-0"
 
 
 def _draw_profile(ax, data, cmap, norm, color, background):
@@ -181,8 +185,9 @@ def _draw_profile(ax, data, cmap, norm, color, background):
     ax.plot(d_km, z, color=color, linewidth=1.0, zorder=3,
             path_effects=[patheffects.withStroke(linewidth=2.2, foreground=background)])
     _style_axes(ax, color)
-    ax.set_xlabel("Distance (km)", color=color, fontsize=7, labelpad=1)
-    ax.set_ylabel("Elevation (m)", color=color, fontsize=7, labelpad=2)
+    labels = data.get("labels", {})
+    ax.set_xlabel(labels.get("distance_axis", "Distance (km)"), color=color, fontsize=7, labelpad=1)
+    ax.set_ylabel(labels.get("value_axis", "Elevation (m)"), color=color, fontsize=7, labelpad=2)
     for x, label, ha in ((0.0, "A", "left"), (1.0, "A′", "right")):
         ax.text(x, 1.02, label, transform=ax.transAxes, color=color, fontsize=8,
                 fontweight="bold", ha=ha, va="bottom")
@@ -193,7 +198,7 @@ def _draw_profile(ax, data, cmap, norm, color, background):
     ve = x_m_per_in / y_m_per_in
     ax.text(1.0, -0.32, f"Vertical exaggeration ×{ve:,.0f}", transform=ax.transAxes,
             color=color, fontsize=6.5, alpha=0.75, ha="right", va="top")
-    return "Elevation profile A–A′"
+    return labels.get("profile_title", "Elevation profile A–A′")
 
 
 def _draw_histogram(ax, data, cmap, norm, color):
@@ -212,11 +217,11 @@ def _draw_histogram(ax, data, cmap, norm, color):
     ax.set_xlim(lo[0], hi[-1])
     ax.set_ylim(0, float(vals.max()) * 1.12)
     _style_axes(ax, color)
-    ax.xaxis.set_major_formatter(lambda v, _: f"{v:,.0f}")
-    ax.set_xlabel("Elevation (m)", color=color, fontsize=7, labelpad=1)
+    ax.xaxis.set_major_formatter(lambda v, _: f"{0.0 if abs(v) < 0.5 else v:,.0f}")
+    ax.set_xlabel(data.get("labels", {}).get("value_axis", "Elevation (m)"), color=color, fontsize=7, labelpad=1)
     ax.set_ylabel("Share of area (%)" if data["unit"] == "percent" else "Area (km²)",
                   color=color, fontsize=7, labelpad=2)
-    return "Land by elevation"
+    return data.get("labels", {}).get("histogram_title", "Land by elevation")
 
 
 def draw_graph(fig, rect, data, cmap, norm, color, background):

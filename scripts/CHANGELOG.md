@@ -1,5 +1,37 @@
 # Changelog
 
+## 1.4.0 (unreleased)
+
+Added
+- `locator`: a locator (context) map — the country, its departments, the department(s) the
+  map falls in, and the map frame — as an inset on the poster (`corner`, `size`; named layer
+  `locator` in SVG/PDF) and as a standalone figure `locator_<area>.<render.formats>`, both
+  from the same drawing function. Reads a local boundary file in any CRS (e.g. OCHA COD-AB
+  admin level 1). `boundaries.origin` (at least `name` and `url`) is required, as for a local
+  DEM; the origin, file name, layer and SHA-256 go to `provenance.json` (`stats.locator`)
+  and to a new "Boundaries" section of the run report, and the credit is added to the
+  poster. `highlight: auto` fills the unit holding the map centre; names match exactly
+  (accents and Ñ kept, case ignored). Tiny frames get a ring; far, tiny islands do not widen
+  the view (`extent` to set it by hand). Optional reference `places`.
+- `export` layer `extent`: the map frame as a polygon (`area_id`, `title`, `area_km2`),
+  on by default.
+- `tests/make_synthetic_boundaries.py`: invented departments for the offline test.
+- `render.signature`: a signature on the poster (a line in the footer and a mark inside the
+  map corner, so it survives a cropped screenshot) and in the viewer's map corner. Text
+  defaults to "Map: <author> · ORCID <id>" from CITATION.cff; optional PNG logo; corner,
+  opacity and size set in the config. Same `signature.py` as the SDG13-HND series.
+  `logo_tint: auto` gives a one-colour logo the poster's text colour (cream on dark
+  posters, ink on light ones); `none` keeps a colour logo as it is.
+- Viewer: **How to cite** in the side panel, written from `CITATION.cff` like the run
+  report, with a link to the DOI (only a well-formed DOI becomes a link). File links accept
+  plain file names only; credits at 12 px.
+
+Fixed
+- Viewer: the Content-Security-Policy hashes are taken from the page template before the
+  data goes in, and every `<`, `>` and `&` in the embedded data is written as a `\u` escape.
+  Before, a title or road name containing `<script>` made the policy block the page's own
+  script (blank viewer; nothing injected ever ran). Found in a hostile-names test.
+
 ## 1.3.0 (2026-12-04)
 
 Added

@@ -145,8 +145,9 @@ def render_map_image(dem, transform, segs_map, colors, widths, facing, levels, r
 
 
 def render_map(dem, transform, segs_map, colors, widths, facing, levels, area, rcfg,
-               scfg, azimuth_deg, out_base, graph=None, graph_h=0.0):
-    """graph: data from graph.build() or None; graph_h: height of its band (inches)."""
+               scfg, azimuth_deg, out_base, graph=None, graph_h=0.0, locator=None):
+    """graph: data from graph.build() or None; graph_h: height of its band (inches).
+    locator: {"bnd": ..., "lc": ...} from locator.py, or None; gets locator["info"]."""
     set_font(rcfg)
     left, right, bottom, top = _extent(dem, transform)
     aspect = (top - bottom) / (right - left)
@@ -180,6 +181,14 @@ def render_map(dem, transform, segs_map, colors, widths, facing, levels, area, r
     if ncfg.get("show", True):
         add_north_star(ax, ncfg, rcfg["title_color"], rcfg["background"],
                        rcfg["background"]).set_gid("north_star")
+    from . import signature
+    signature.draw_corner(ax, rcfg["title_color"], rcfg["background"])
+
+    if locator is not None and locator["lc"]["show"]:
+        from .locator import add_inset
+        _, locator["info"] = add_inset(ax, locator["bnd"], locator["lc"],
+                                       (left, right, bottom, top), area,
+                                       rcfg["title_color"], rcfg["background"])
 
     if graph is not None:
         if graph["kind"] == "profile" and graph["show_on_map"]:
@@ -198,6 +207,7 @@ def render_map(dem, transform, segs_map, colors, widths, facing, levels, area, r
     credits = "\n".join(textwrap.wrap(" ".join(rcfg["credits"].split()), 95))
     fig.text(0.02, 0.4 / fig_h, credits, ha="left", va="center", color=tc, gid="credits",
              fontsize=6.5, alpha=0.75)
+    signature.draw_footer(fig, tc, fig_h)
 
     written = []
     for fmt in rcfg["formats"]:

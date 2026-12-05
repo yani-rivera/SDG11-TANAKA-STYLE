@@ -79,6 +79,7 @@ python scripts/run.py --config config/config_sps_purple.yaml --area SPS # option
 
 ```bash
 python tests/make_synthetic_dem.py data/raw/synthetic_dem.tif
+python tests/make_synthetic_boundaries.py data/raw/synthetic_adm1.gpkg
 python scripts/run.py --config tests/config_synthetic.yaml     # writes to output/tests/, with the poster check
 ```
 
@@ -300,6 +301,7 @@ export:
 | `bands` | polygon per elevation band (holes kept) | `elev_min_m`, `elev_max_m`, `fill_hex` (the poster's colour), `area_km2` |
 | `tanaka` | the styled segments | `elev_m`, `facing` (−1 away from the light … +1 towards it), `lit` (1/0), `color_hex`, `width_pt` |
 | `profile` | the A–A′ line (when the profile graph is on) | `name`, `length_m`, `elev_min_m`, `elev_max_m` |
+| `extent` | the map frame (the box on the locator map) | `area_id`, `title`, `area_km2` |
 
 - **`gpkg`**: `tanaka_<area>.gpkg`, all layers in one file, in the map's UTM CRS (metres),
   so lengths and areas are true. Best for QGIS.
@@ -311,6 +313,48 @@ The lines are the same ones drawn on the poster, from the same reprojected and s
 DEM. To rebuild the Tanaka look in QGIS: style the `tanaka` layer with a data-defined
 stroke colour from `color_hex` and a data-defined width from `width_pt` (unit: points),
 over `bands` filled from `fill_hex`.
+
+## Locator map (where the area is)
+
+A small map of the country, with the departments, the department(s) the map falls in
+filled, and the map frame marked. Drawn twice by the same function, so both match:
+
+- an **inset** on the poster, in the corner you choose (named layer `locator` in the SVG/PDF);
+- a **standalone figure** `locator_<area>.<formats>` with the poster's colours, for the
+  Zenodo record, a paper or a lesson.
+
+It needs a **local boundary file** (GeoPackage, shapefile or GeoJSON, any CRS). For Honduras,
+OCHA COD-AB administrative level 1 (departments) from HDX works well. As with a local DEM,
+the run stops unless you say where the file came from (`origin.name` and `origin.url`); the
+origin and the file's SHA-256 go to `provenance.json` and the run report, and the credit
+goes on the poster.
+
+```yaml
+locator:
+  show: true                # inset on the poster
+  corner: top-left          # top-left | top-right | bottom-left | bottom-right
+  size: 0.24                # inset width, share of the map width
+  standalone: true          # also write locator_<area>.png/.pdf/.svg
+  highlight: auto           # auto | none | "Intibucá" | ["Comayagua", "Intibucá"]
+  places: [{name: Tegucigalpa, lon: -87.2068, lat: 14.0723}]
+  boundaries:
+    path: data/local/hnd_adm1.gpkg
+    layer:                  # if the file has several layers
+    name_field: ADM1_ES     # empty: guessed (ADM1_ES, shapeName, NAME_1, ...)
+    origin:
+      name: OCHA COD-AB Honduras, administrative level 1
+      url: <the HDX page you downloaded it from>
+      obtained: 2026-12-05
+      license: <as stated on HDX>
+      credit: "Boundaries: OCHA COD-AB"
+```
+
+- `highlight: auto` fills the department that holds the centre of the map. Names are matched
+  exactly as written in the file, accents and Ñ included (only upper/lower case is ignored).
+- Very small map frames get a ring around them so they are easy to find.
+- The view covers the main land and nearby islands; far, tiny islands (e.g. Islas del Cisne)
+  are drawn but do not widen the view. Set `extent: [west, south, east, north]` to choose it.
+- Delete the `locator` block to switch it off (templates for other countries have none).
 
 ## Palettes
 
@@ -409,7 +453,8 @@ scripts/tanaka_pipeline/
   interval.py             contour interval: catalog > config > auto (from typical slope)
   shadows.py              cast shadows: under the lines, or stepped terraces
   graph.py                optional elevation graph: profile A-A' or histogram, + CSV
-  export.py               GIS layers: contours, bands, Tanaka segments, profile (GPKG/GeoJSON)
+  export.py               GIS layers: contours, bands, Tanaka segments, profile, extent (GPKG/GeoJSON)
+  locator.py              locator map: country + departments + map frame (inset and standalone)
   web.py                  builds the interactive viewer
   viewer_template.html    the viewer page (filled in by web.py)
   roads.py                OpenStreetMap roads for the viewer (Overpass or local)
@@ -419,6 +464,7 @@ scripts/tanaka_pipeline/
   palettes/               palette sources, custom library, accessibility + poster checks
 scripts/palettes_cli.py   list / show / check / create palettes, check a finished poster
 tests/make_synthetic_dem.py
+tests/make_synthetic_boundaries.py   invented departments for the offline locator test
 tests/config_synthetic.yaml
 ```
 
@@ -533,3 +579,6 @@ Copernicus DEM GLO-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH
 
 Roads in the interactive viewer: © OpenStreetMap contributors, available under the Open
 Database License (ODbL).
+
+Locator map boundaries: credit and licence of the boundary file you use (set in
+`locator.boundaries.origin`; printed on the poster and in the run report).

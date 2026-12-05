@@ -26,7 +26,7 @@ def add_color_scale(fig, cmap, norm, levels, lcfg, text_color, fig_h, footer_in)
     cb.ax.minorticks_off()
     cb.set_ticks(_nice_ticks(levels))
     cb.ax.tick_params(labelsize=7, colors=text_color, length=2, width=0.5)
-    cb.ax.xaxis.set_major_formatter(lambda v, _: f"{v:,.0f}")
+    cb.ax.xaxis.set_major_formatter(lambda v, _: f"{0.0 if abs(v) < 0.5 else v:,.0f}")  # no "-0"
     cb.set_label(lcfg.get("label", "Elevation (m)"), color=text_color, fontsize=7.5,
                  labelpad=2)
     cb.ax.xaxis.set_label_position("top")
