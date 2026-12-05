@@ -81,10 +81,36 @@ render:
     Copernicus DEM GLO-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018,
     provided under COPERNICUS by the European Union and ESA
 
+locator:
+  # Context map: the country and its departments, with the map frame marked.
+  # Needs a local boundary file (e.g. OCHA COD-AB Honduras, admin level 1, from HDX).
+  # Off by default so the template runs without a boundary file: put the file in
+  # data/local/, fill in boundaries.origin, then set show and/or standalone to true.
+  show: false               # inset on the poster
+  corner: top-left          # top-left | top-right | bottom-left | bottom-right
+                            # (north star is top-right, scale bar bottom-left)
+  size: 0.24                # inset width, share of the map width
+  standalone: false         # also write locator_<area>.<render.formats>
+  highlight: auto           # auto (department holding the map centre) | none | a name | [names]
+  label_highlight: true     # write the highlighted department's name next to the frame
+  places: []                # reference dots, e.g. [{name: Tegucigalpa, lon: -87.2068, lat: 14.0723}]
+  # extent: [-89.4, 12.9, -83.1, 16.6]   # optional view in lon/lat (default: main land
+                                         # + nearby islands; far cays drawn but not framed)
+  boundaries:
+    path: data/local/hnd_adm1.gpkg       # GeoPackage, shapefile or GeoJSON, any CRS
+    layer:                  # layer name if the file has several (e.g. hnd_admbnda_adm1_...)
+    name_field:             # e.g. ADM1_ES (empty: guessed from ADM1_ES, shapeName, NAME_1...)
+    origin:                 # REQUIRED: where the boundary file was obtained
+      name:                 # e.g. OCHA COD-AB Honduras, administrative level 1
+      url:                  # e.g. the HDX dataset page you downloaded it from
+      obtained:             # date (recommended)
+      license:              # licence (recommended)
+      credit:               # credit line for the poster, e.g. "Boundaries: OCHA COD-AB" (recommended)
+
 export:
   # The map as GIS data: contour lines, elevation bands and the styled Tanaka segments.
   formats: [gpkg]           # gpkg (one file, all layers, UTM) | geojson (one file per layer, WGS84)
-  layers: [contours, bands, tanaka]   # also: profile (the A-A' line, when the profile graph is on)
+  layers: [contours, bands, tanaka, extent]   # extent = the map frame; also: profile (A-A' line)
   index_every: 5            # every 5th contour is flagged index_contour = 1 (thicker in QGIS)
   geojson_decimals: 6       # coordinate decimals in GeoJSON (6 = about 10 cm)
 
