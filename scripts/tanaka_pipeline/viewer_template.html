@@ -27,6 +27,16 @@ header p{margin:2px 0 0;opacity:.85;font-size:14px}
   font-size:12px;pointer-events:none;background:var(--panel);border-radius:6px;padding:4px 8px;
   max-width:60%}
 .sig img{height:30px;width:auto;flex:none}
+.loc{position:absolute;z-index:2;background:var(--panel);border:1px solid var(--line);
+  border-radius:8px;padding:4px;opacity:.95}
+.loc.tl{left:10px;top:10px}.loc.tr{right:64px;top:10px}
+.loc.bl{left:10px;bottom:56px}.loc.br{right:10px;bottom:56px}
+.loc button{display:block;padding:0;border:none;background:none;min-height:0;cursor:zoom-in}
+.loc img{display:block;width:clamp(110px,24vw,190px);height:auto;max-height:40vh;
+  object-fit:contain;border-radius:4px}
+.loc.big{opacity:1}
+.loc.big button{cursor:zoom-out}
+.loc.big img{width:min(440px,calc(100vw - 100px));max-height:calc(62vh - 40px)}
 [hidden]{display:none !important}
 .scale .bar{height:5px;border:1px solid var(--text);border-top:none;margin-top:2px}
 button{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;
@@ -71,6 +81,7 @@ svg.chart{width:100%;height:auto;display:block}
       <button id="zout" aria-label="Zoom out">&minus;</button>
       <button id="zreset" aria-label="Reset view">&#8634;</button>
     </div>
+    <div class="loc tl" id="loc" hidden><button id="locBtn" type="button" aria-expanded="false" aria-label="Locator map, enlarge"><img id="locImg" alt=""></button></div>
     <div class="sig" id="sig" hidden><img id="sigLogo" alt="" hidden><span id="sigText"></span></div>
     <div class="scale" aria-hidden="true"><span id="scaleLab"></span><div class="bar" id="scaleBar"></div></div>
   </div>
@@ -82,6 +93,7 @@ svg.chart{width:100%;height:auto;display:block}
       <label id="roadNamesToggle"><input type="checkbox" id="showRoadNames" checked> Road names</label>
       <label id="roadsOpacityRow">Roads opacity <input type="range" id="roadsOpacity" min="0" max="100" aria-label="Roads opacity"></label>
       <label><input type="checkbox" id="showContours"> Contour lines</label>
+      <label id="locToggle" hidden><input type="checkbox" id="showLoc" checked> Locator map</label>
       <label id="profileToggle"><input type="checkbox" id="showProfile" checked> Profile line</label>
     </div>
     <div class="legend"><div class="lab">Elevation (m)</div><div class="bands" id="bands"></div><div class="ticks" id="ticks"></div></div>
@@ -268,7 +280,9 @@ svg.chart{width:100%;height:auto;display:block}
     var v = elevations()[row * D.elev.cols + col];
     el("circle", {cx: m.x, cy: m.y, fill: "none", stroke: D.colors.text, "stroke-width": 2, "vector-effect": "non-scaling-stroke"}, gTap);
     apply();
-    txt("read", v === -32768 ? "No data here." : "Elevation: " + fmt(v) + " m");
+    if (v === -32768) { txt("read", "No data here."); }
+    else if (typeof D.water_max === "number" && v <= D.water_max) { txt("read", "Water (sea level)"); }
+    else { txt("read", "Elevation: " + fmt(v) + " m"); }
   }
 
   // ---- legend ---------------------------------------------------------------------
@@ -333,6 +347,24 @@ svg.chart{width:100%;height:auto;display:block}
     if (D.signature.logo) { var sl = document.getElementById("sigLogo"); sl.src = D.signature.logo; sl.hidden = false; }
     sg.style.setProperty("opacity", String(Math.max(0.85, Math.min(1, D.signature.opacity || 0.6))));
     sg.hidden = false;
+  }
+  // ---- locator map (a PNG made by the pipeline; tap to enlarge, Escape to shrink) ---
+  if (D.locator && /^data:image\/png;base64,[A-Za-z0-9+\/=]+$/.test(D.locator.img || "")) {
+    var lb = document.getElementById("loc"), lbtn = document.getElementById("locBtn"),
+        limg = document.getElementById("locImg");
+    var corners = {"top-left": "tl", "top-right": "tr", "bottom-left": "bl", "bottom-right": "br"};
+    lb.className = "loc " + (corners[D.locator.corner] || "tl");
+    limg.src = D.locator.img; limg.alt = D.locator.alt || "Locator map";
+    function setBig(on) {
+      lb.classList.toggle("big", on); lbtn.setAttribute("aria-expanded", on ? "true" : "false");
+      lbtn.setAttribute("aria-label", on ? "Locator map, shrink" : "Locator map, enlarge");
+    }
+    lbtn.addEventListener("click", function () { setBig(!lb.classList.contains("big")); });
+    lbtn.addEventListener("keydown", function (e) { if (e.key === "Escape") { setBig(false); } });
+    document.getElementById("showLoc").addEventListener("change", function (e) {
+      lb.hidden = !e.target.checked; if (!e.target.checked) { setBig(false); } });
+    lb.hidden = false;
+    document.getElementById("locToggle").hidden = false;
   }
   if (D.cite && D.cite.text) {
     var cb = document.getElementById("cite"), ct = document.createElement("span");

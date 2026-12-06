@@ -1,5 +1,53 @@
 # Changelog
 
+## 1.4.4 (2026-12-06)
+
+Added
+- Viewer: the locator map now appears in the interactive viewer too, drawn by the same
+  function as the poster inset and the standalone figure, in the same corner. Small at
+  first; tap or click to enlarge, Escape or a second tap shrinks it; a "Locator map" switch
+  in the panel hides it. Embedded as a picture (PNG data URI), so the page stays offline
+  and the Content-Security-Policy is unchanged; only a PNG data URI and a known corner are
+  let into the page.
+- `locator.viewer` (empty = follow `show`; `true` = viewer even without the poster inset;
+  `false` = never) and `locator.viewer_px` (default 560).
+- Provenance: `stats.locator.viewer` records whether the viewer has it.
+- `render.water` (off by default): cells at or below `max_m` (default 0 m, the sea in
+  Copernicus GLO-30) are drawn in one flat colour, the poster background unless `color` is
+  set, so the sea no longer takes the colour of the lowest land. Contour lines at or below
+  `max_m` are dropped (no lines or shadows at sea; the run prints how many). Same layer on
+  the poster, the viewer image and the SVG/PDF (named layer `water`); the viewer reads the
+  water as "Water (sea level)". Copernicus GLO-30 has no tiles over open sea, so the sea
+  arrives as no-data; with `water` on, no-data is set to sea level (0 m) after smoothing
+  instead of being filled with the nearest land height (which had painted the sea in the
+  colour of the coast and drawn a stray contour line across it).
+- `render.water.coastline` (default true): the edge of the water is drawn as a contour
+  line with Tanaka light and shadow, so the coast stays raised; the water itself is a
+  smooth filled outline that sits exactly under that line.
+- `locator.label_short`: short labels for the highlighted units (e.g. ISO 3166-2 codes
+  "CL · YO" instead of "Colón · Yoro"), so long lists no longer run off the inset; the
+  codes also work in `highlight`.
+- `locator.label_max_chars` (default 24) and `label_max_lines` (default 2): the caption
+  wraps onto a second line at ' · ' when it is longer than `label_max_chars`; only if it
+  still does not fit is it left out (the fill and the frame box stay).
+- Locator: the highlighted names are now a caption along the bottom of the locator's own
+  box (never cut off at the inset edge or written over the country), and the highlighted
+  units are filled more strongly so they stand out from the rest.
+- Locator: `highlight` names match however the accents were typed (Unicode NFC), and a
+  run now stops with the list of names in the file when any requested name is missing,
+  instead of quietly filling only the ones it found.
+- North star: the lit half of each point is always the lighter colour (on cream posters it
+  was reversed), the round backing is more solid (`north_star.opacity`, default 0.85), the
+  "N" has a halo so it reads on any terrain, and `north_star.corner` moves it
+  (top-right by default).
+- `north_star.place: header` puts the star outside the map, in the title band (right side;
+  `corner: top-left` for the left), on the paper with no backing. Default stays `map`.
+- `contours.extra_levels_m`: extra contour lines at chosen heights (e.g. `[25, 50]`), for
+  flat valley floors that the regular interval leaves without relief.
+
+Fixed
+- Run log no longer fails when the locator is on for the viewer only.
+
 ## 1.4.3 (2026-12-05)
 
 Fixed

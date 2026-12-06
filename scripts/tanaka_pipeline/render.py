@@ -20,10 +20,10 @@ def set_font(rcfg):
     matplotlib.rcParams["font.family"] = rcfg.get("font_family", "DejaVu Sans")
 import numpy as np
 from matplotlib.collections import LineCollection
-from matplotlib.colors import LinearSegmentedColormap, BoundaryNorm
+from matplotlib.colors import LinearSegmentedColormap, BoundaryNorm, to_rgba
 
 from .shadows import add_line_shadow, draw_terraces
-from .legend import add_color_scale, add_north_star, add_scale_bar
+from .legend import add_color_scale, add_north_star, add_north_star_header, add_scale_bar
 from .graph import draw_graph, mark_line_on_map
 
 
@@ -38,13 +38,14 @@ def _extent(dem, transform):
     return left, left + w * transform.a, top + h * transform.e, top
 
 
-def _image_names(rcfg, scfg):
+def _image_names(rcfg, scfg, water=False):
     """Names of the <image> elements inside the map group, in drawing order."""
     mode = (scfg or {}).get("mode", "none")
     flatten = bool((rcfg.get("editable") or {}).get("rasterize_shadows", True))
     if mode == "terrace":
         return ["terraces_and_shadows"] if flatten else []
-    return ["hypsometric_fill", "shadows"] if (mode == "lines" and flatten) else ["hypsometric_fill"]
+    base = ["hypsometric_fill"]
+    return base + ["shadows"] if (mode == "lines" and flatten) else base
 
 
 def name_svg_images(path, names):
@@ -81,6 +82,30 @@ def _tag_new(ax, before, name, rasterize=False):
     return new
 
 
+WATER_DEFAULTS = {"show": False, "color": None, "max_m": 0.0, "coastline": True}
+
+
+def water_config(rcfg):
+    """render.water: {show, color (default: the poster background), max_m, coastline}."""
+    w = rcfg.get("water")
+    if w is True:
+        w = {"show": True}
+    return {**WATER_DEFAULTS, **(w or {})}
+
+
+def water_color(rcfg):
+    return water_config(rcfg)["color"] or rcfg["background"]
+
+
+def water_mask(dem, rcfg):
+    """Cells drawn as water (at or below max_m; the sea is 0 m in Copernicus GLO-30), or None."""
+    wc = water_config(rcfg)
+    if not wc["show"]:
+        return None
+    mask = dem <= float(wc["max_m"])
+    return mask if mask.any() else None
+
+
 def draw_map_layers(ax, dem, transform, segs_map, colors, widths, facing, levels, rcfg, scfg,
                     azimuth_deg):
     """Hypsometric fill, shadows and Tanaka lines on an axes. Returns (cmap, norm).
@@ -103,6 +128,20 @@ def draw_map_layers(ax, dem, transform, segs_map, colors, widths, facing, levels
                   alpha=rcfg["fill_alpha"], interpolation="nearest", origin="upper",
                   zorder=1)
         _tag_new(ax, before, "hypsometric_fill")
+
+    water = water_mask(dem, rcfg)
+    if water is not None:
+        # flat colour over the sea (cells at or below render.water.max_m), under the
+        # shadows and lines, so the coast still gets its contour and shadow
+        # drawn as a filled outline of the softened mask (same as the coastline contour),
+        # so the water edge is smooth and sits exactly under the coast line
+        from scipy import ndimage
+        before = set(ax.get_children())
+        soft = ndimage.gaussian_filter((~water).astype("float32"), 1.0)
+        ax.contourf(soft, levels=[-1.0, 0.5], colors=[to_rgba(water_color(rcfg))],
+                    extent=(left, right, bottom, top), origin="upper", antialiased=True,
+                    zorder=1.5)
+        _tag_new(ax, before, "water")
 
     if mode == "lines":
         before = set(ax.get_children())
@@ -178,7 +217,10 @@ def render_map(dem, transform, segs_map, colors, widths, facing, levels, area, r
                       rcfg["background"])
         _tag_new(ax, before, "scale_bar")
     ncfg = rcfg.get("north_star", {"show": True})
-    if ncfg.get("show", True):
+    if ncfg.get("show", True) and ncfg.get("place", "map") == "header":
+        add_north_star_header(fig, ncfg, rcfg["title_color"], rcfg["background"],
+                              rcfg["background"], fig_h, header).set_gid("north_star")
+    elif ncfg.get("show", True):
         add_north_star(ax, ncfg, rcfg["title_color"], rcfg["background"],
                        rcfg["background"]).set_gid("north_star")
     from . import signature
@@ -214,7 +256,7 @@ def render_map(dem, transform, segs_map, colors, widths, facing, levels, area, r
         path = f"{out_base}.{fmt}"
         fig.savefig(path, dpi=rcfg["dpi"], facecolor=fig.get_facecolor())
         if fmt == "svg":
-            name_svg_images(path, _image_names(rcfg, scfg))
+            name_svg_images(path, _image_names(rcfg, scfg, water_mask(dem, rcfg) is not None))
         written.append(path)
     plt.close(fig)
     return written

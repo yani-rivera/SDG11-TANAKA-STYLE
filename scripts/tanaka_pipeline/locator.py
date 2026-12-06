@@ -2,9 +2,10 @@
 
 Draws the country and its departments from a local boundary file (e.g. OCHA COD-AB,
 admin level 1), fills the department(s) the map falls in, and marks the map frame.
-Used twice from the same function, so both always match:
-  - an inset on the poster (config `locator.corner`), and
-  - a standalone figure locator_<area>.png/.svg/.pdf (config `locator.standalone`).
+Used three times from the same function, so all always match:
+  - an inset on the poster (config `locator.corner`),
+  - a standalone figure locator_<area>.png/.svg/.pdf (config `locator.standalone`), and
+  - a small embedded image in the interactive viewer (config `locator.viewer`).
 
 The boundary file is local and its origin is required (name + url), like a local DEM:
 it goes to provenance.json and the run report, and its credit goes on the poster.
@@ -28,10 +29,16 @@ DEFAULTS = {
     "size": 0.24,                  # inset width, share of the map width
     "standalone": True,            # also write locator_<area>.<formats>
     "standalone_width_in": 5.0,
+    "viewer": None,                # in the interactive viewer; None = same as `show`
+    "viewer_px": 560,              # width of the embedded viewer image, pixels
     "highlight": "auto",           # auto | overlap | none | a name in name_field (or a list)
     "overlap_min_share": 0.10,     # overlap: units holding at least this share of the land
                                    #   inside the map frame
     "label_highlight": True,       # write the highlighted department's name
+    "label_max_chars": 24,         # caption line length; longer captions wrap onto a
+    "label_max_lines": 2,          #   second line, and past that are left out
+    "label_short": {},             # short labels, e.g. {"Colón": "CL", "Yoro": "YO"}
+                                   #   (also accepted in `highlight`)
     "simplify_frac": 0.0015,       # simplify outlines to this share of the country width
     "extent_min_part_share": 0.0001,   # islands smaller than this share of the land area
                                        # are drawn but don't widen the view (e.g. far cays)
@@ -47,8 +54,10 @@ def locator_config(cfg):
     """Merge config `locator` over the defaults and check it (before any download)."""
     lc = {**DEFAULTS, **(cfg.get("locator") or {})}
     lc["boundaries"] = {**BOUNDARY_DEFAULTS, **(lc.get("boundaries") or {})}
-    # on only when the config has a locator block that asks for the inset or the file
-    lc["_on"] = bool(cfg.get("locator")) and bool(lc["show"] or lc["standalone"])
+    # on only when the config has a locator block that asks for the inset, the file or the
+    # viewer image
+    lc["_on"] = bool(cfg.get("locator")) and bool(lc["show"] or lc["standalone"]
+                                                   or lc["viewer"])
     if not lc["_on"]:
         return lc
     if lc["corner"] not in CORNERS:
@@ -74,14 +83,27 @@ def locator_config(cfg):
             "        license: <licence>   # recommended\n"
             "        credit: <credit line the licence asks for>   # recommended\n"
             f"Missing: {', '.join('origin.' + k for k in missing)}")
+    if lc["viewer"] not in (None, True, False):
+        raise ValueError("locator.viewer: true, false, or leave it out (follows `show`)")
+    if not 200 <= int(lc["viewer_px"]) <= 1200:
+        raise ValueError("locator.viewer_px: use a width between 200 and 1200 pixels")
     ext = lc.get("extent")
     if ext is not None and not (len(ext) == 4 and ext[0] < ext[2] and ext[1] < ext[3]):
         raise ValueError("locator.extent: [west, south, east, north] in lon/lat, west<east, south<north")
+    if not isinstance(lc.get("label_short") or {}, dict):
+        raise ValueError('locator.label_short: a mapping, e.g. {"Colón": "CL", "Yoro": "YO"}')
     for p in lc["places"] or []:
         if not {"name", "lon", "lat"} <= set(p):
             raise ValueError("locator.places: each place needs name, lon and lat")
     lc["_path"] = str(path)
     return lc
+
+
+def viewer_on(lc):
+    """Whether the locator goes in the interactive viewer (`viewer`, or `show` if unset)."""
+    if not lc.get("_on"):
+        return False
+    return bool(lc["show"] if lc.get("viewer") is None else lc["viewer"])
 
 
 def credit_line(lc):
@@ -142,6 +164,13 @@ def view_extent(bnd, lc, crs):
     return shapely.total_bounds(keep)
 
 
+def _key(name):
+    """Compare names the same way however the accents were typed (precomposed or not);
+    case is ignored, accents and Ñ are kept (Colón is not Colon)."""
+    import unicodedata
+    return unicodedata.normalize("NFC", str(name)).casefold()
+
+
 def pick_highlight(bnd, lc, frame):
     """Indices of the units to fill: auto = the one(s) holding the map centre (or most area);
     overlap = every unit holding at least overlap_min_share of the land in the frame."""
@@ -156,10 +185,12 @@ def pick_highlight(bnd, lc, frame):
         share = float(lc.get("overlap_min_share", 0.10))
         return [int(i) for i in np.flatnonzero(part / land >= share)]
     if hl != "auto":
-        wanted = {h.casefold() for h in ([hl] if isinstance(hl, str) else hl)}
-        idx = [i for i, n in enumerate(bnd["names"]) if n.casefold() in wanted]
-        if not idx:
-            raise ValueError(f"locator.highlight {hl!r}: no match in "
+        short = {_key(v): str(k) for k, v in (lc.get("label_short") or {}).items()}
+        wanted = {_key(short.get(_key(h), h)) for h in ([hl] if isinstance(hl, str) else hl)}
+        idx = [i for i, n in enumerate(bnd["names"]) if _key(n) in wanted]
+        missing = wanted - {_key(bnd["names"][i]) for i in idx}
+        if missing:
+            raise ValueError(f"locator.highlight: {sorted(missing)} not found in "
                              f"{bnd['name_field']}; names are {sorted(set(bnd['names']))}")
         return idx
     centre = frame.centroid
@@ -187,6 +218,44 @@ def _patch(geom, **kw):
     return PathPatch(MplPath(np.concatenate(verts), np.concatenate(codes)), **kw)
 
 
+def caption_lines(bnd, lc, frame_bounds):
+    """The caption under the locator as lines: names (or label_short codes) joined by ' · ',
+    wrapped at label_max_chars, at most label_max_lines; [] when off or too long."""
+    if not (lc.get("label_highlight", True) and bnd["name_field"]):
+        return []
+    left, right, bottom, top = frame_bounds
+    hl = pick_highlight(bnd, lc, shapely.box(left, bottom, right, top))
+    if not hl:
+        return []
+    short = {_key(k): str(v) for k, v in (lc.get("label_short") or {}).items()}
+    parts = [short.get(_key(bnd["names"][i]), bnd["names"][i]) for i in hl]
+    width = int(lc.get("label_max_chars") or 10**6)
+    lines, cur = [], ""
+    for p in parts:
+        nxt = f"{cur} · {p}" if cur else p
+        if cur and len(nxt) > width:
+            lines.append(cur)
+            cur = p
+        else:
+            cur = nxt
+    lines.append(cur)
+    if len(lines) > int(lc.get("label_max_lines") or 2) or any(len(x) > width for x in lines):
+        return []
+    return lines
+
+
+def _caption_pad(n_lines):
+    """Extra room under the country for the caption, in units of the view padding."""
+    return 0.0 if not n_lines else 0.15 + 0.75 * n_lines
+
+
+def view_ratio(bnd, lc, n_lines=0):
+    """Height / width of the locator view, padding and caption room included."""
+    x0, y0, x1, y1 = view_extent(bnd, lc, bnd["crs"])
+    pad = 0.06 * max(x1 - x0, y1 - y0)
+    return (y1 - y0 + pad * (2 + _caption_pad(n_lines))) / (x1 - x0 + 2 * pad)
+
+
 def draw_locator(ax, bnd, lc, frame_bounds, area, ink, paper, fontsize=6.0, box=True):
     """Draw the locator into an axes (inset or standalone). frame_bounds: map (l, r, b, t)."""
     left, right, bottom, top = frame_bounds
@@ -194,7 +263,8 @@ def draw_locator(ax, bnd, lc, frame_bounds, area, ink, paper, fontsize=6.0, box=
     x0, y0, x1, y1 = view_extent(bnd, lc, bnd["crs"])
     pad = 0.06 * max(x1 - x0, y1 - y0)
     ax.set_xlim(x0 - pad, x1 + pad)
-    ax.set_ylim(y0 - pad, y1 + pad)
+    lines = caption_lines(bnd, lc, frame_bounds)
+    ax.set_ylim(y0 - pad * (1 + _caption_pad(len(lines))), y1 + pad)   # room for the caption
     ax.set_aspect("equal")
     ax.set_xticks([])
     ax.set_yticks([])
@@ -205,7 +275,7 @@ def draw_locator(ax, bnd, lc, frame_bounds, area, ink, paper, fontsize=6.0, box=
 
     hl = pick_highlight(bnd, lc, frame)
     for i, g in enumerate(bnd["geoms"]):
-        p = _patch(g, facecolor=ink, alpha=0.30 if i in hl else 0.10, edgecolor="none", zorder=1)
+        p = _patch(g, facecolor=ink, alpha=0.42 if i in hl else 0.08, edgecolor="none", zorder=1)
         if p:
             ax.add_patch(p)
         p = _patch(g, facecolor="none", edgecolor=ink, linewidth=0.3, alpha=0.45, zorder=2)
@@ -223,16 +293,12 @@ def draw_locator(ax, bnd, lc, frame_bounds, area, ink, paper, fontsize=6.0, box=
         ax.add_patch(Circle(((left + right) / 2, (bottom + top) / 2), r, facecolor="none",
                             edgecolor=ink, linewidth=0.6, zorder=5))
 
-    if lc.get("label_highlight", True) and hl and bnd["name_field"]:
-        geom = shapely.union_all([bnd["geoms"][i] for i in hl])
-        pt = shapely.point_on_surface(geom)
-        label = " · ".join(bnd["names"][i] for i in hl)
-        # put the name beside the frame, on the side with more room
-        side = 1 if (pt.x - x0) < (x1 - x0) / 2 else -1
-        ax.annotate(label, xy=((left + right) / 2, (bottom + top) / 2),
-                    xytext=((right if side > 0 else left) + side * 0.06 * view_w, (bottom + top) / 2),
-                    ha="left" if side > 0 else "right", va="center", color=ink,
-                    fontsize=fontsize, zorder=6)
+    if lines:
+        # a caption inside the locator's own box (bottom edge), so it can never run off
+        # the inset or sit on top of the country
+        # just under the country's southern edge, not at the bottom of the box
+        ax.text((x0 + x1) / 2, y0 - 0.25 * pad, "\n".join(lines), ha="center", va="top",
+                color=ink, fontsize=fontsize, linespacing=1.15, zorder=6, clip_on=True)
 
     places = lc.get("places") or []
     if places:
@@ -250,7 +316,8 @@ def add_inset(map_ax, bnd, lc, frame_bounds, area, ink, paper):
     size = float(lc["size"])
     x0, y0, x1, y1 = view_extent(bnd, lc, bnd["crs"])
     l, r, b, t = frame_bounds
-    h = size * ((y1 - y0) / (x1 - x0)) * ((r - l) / (t - b))   # keep the country's shape
+    n = len(caption_lines(bnd, lc, frame_bounds))
+    h = size * view_ratio(bnd, lc, n) * ((r - l) / (t - b))   # keep the country's shape
     m = 0.025
     x = m if "left" in lc["corner"] else 1 - m - size
     y = 1 - m - h if "top" in lc["corner"] else m + 0.08      # leave room for the scale bar
@@ -267,7 +334,7 @@ def standalone(bnd, lc, frame_bounds, area, rcfg, out_base):
     x0, y0, x1, y1 = view_extent(bnd, lc, bnd["crs"])
     w = float(lc["standalone_width_in"])
     head, foot = 0.55, 0.35
-    h = w * (y1 - y0) / (x1 - x0) * 1.06 + head + foot
+    h = w * view_ratio(bnd, lc, len(caption_lines(bnd, lc, frame_bounds))) / 0.94 + head + foot
     fig = plt.figure(figsize=(w, h), facecolor=paper)
     ax = fig.add_axes([0.03, foot / h, 0.94, 1 - (head + foot) / h])
     info = draw_locator(ax, bnd, lc, frame_bounds, area, ink, paper, fontsize=8, box=False)
@@ -282,3 +349,27 @@ def standalone(bnd, lc, frame_bounds, area, rcfg, out_base):
         paths.append(p)
     plt.close(fig)
     return paths, info
+
+
+def viewer_image(bnd, lc, frame_bounds, area, rcfg):
+    """Locator for the interactive viewer: a PNG data URI with the poster's colours, plus
+    its alt text and the highlighted names. Same drawing as the inset and the figure."""
+    import base64
+    import io
+    import matplotlib.pyplot as plt
+    ink, paper = rcfg["title_color"], rcfg["background"]
+    x0, y0, x1, y1 = view_extent(bnd, lc, bnd["crs"])
+    dpi = 200
+    w = int(lc["viewer_px"]) / dpi
+    h = w * view_ratio(bnd, lc, len(caption_lines(bnd, lc, frame_bounds)))
+    fig = plt.figure(figsize=(w, h), facecolor=paper)
+    ax = fig.add_axes([0.0, 0.0, 1.0, 1.0])
+    info = draw_locator(ax, bnd, lc, frame_bounds, area, ink, paper, fontsize=7, box=False)
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", dpi=dpi, facecolor=paper)
+    plt.close(fig)
+    uri = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+    names = " and ".join(info["highlight"])
+    alt = (f"Locator map: where {area['title']} is"
+           + (f", in {names}" if names else "") + ". The box marks the map area.")
+    return {"img": uri, "alt": alt, "corner": lc["corner"]}, info

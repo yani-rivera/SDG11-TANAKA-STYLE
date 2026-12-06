@@ -85,6 +85,26 @@ def main():
     interval, interval_source, interval_details = resolve_interval(cfg, area, dem)
     print(f"      interval {interval:g} m ({interval_source})")
     lines = contour_lines(dem, interval, cfg["contours"]["min_vertices"])
+    extra = cfg["contours"].get("extra_levels_m") or []
+    if extra:                           # extra lines on flat ground, e.g. a valley floor
+        from tanaka_pipeline.contours import extra_lines
+        more = extra_lines(dem, extra, contour_levels(dem, interval),
+                           cfg["contours"]["min_vertices"])
+        lines = lines + more
+        print(f"      extra contour levels {', '.join(f'{float(v):g}' for v in extra)} m: "
+              f"{len(more)} lines")
+    from tanaka_pipeline.render import water_config, water_mask
+    wcfg = water_config(cfg["render"])
+    if wcfg["show"]:                    # no contours on the water (incl. the 0 m line at sea)
+        n0 = len(lines)
+        lines = [ln for ln in lines if ln[0] > float(wcfg["max_m"])]
+        print(f"      water at or below {float(wcfg['max_m']):g} m: {n0 - len(lines)} contour lines dropped")
+        wmask = water_mask(dem, cfg["render"])
+        if wcfg.get("coastline", True) and wmask is not None:
+            from tanaka_pipeline.contours import coast_lines
+            coast = coast_lines(wmask, float(wcfg["max_m"]), cfg["contours"]["min_vertices"])
+            lines = lines + coast
+            print(f"      coastline: {len(coast)} lines with Tanaka shading")
 
     print("[4/5] Tanaka shading")
     segs_px, facing = segment_facing(dem, lines, cfg["tanaka"]["light_azimuth_deg"])
@@ -124,7 +144,9 @@ def main():
                                                     cfg["render"],
                                                     run_dir / f"locator_{cfg['area_id']}")
             outputs = list(outputs) + paths
-        print(f"      locator: {', '.join(locator['info']['highlight']) or 'no unit highlighted'}"
+        hl = locator.get("info", {}).get("highlight")
+        hl = ", ".join(hl) if hl else ("no unit highlighted" if "info" in locator else "viewer only")
+        print(f"      locator: {hl}"
               f" ({'inset' if lcfg['show'] else 'no inset'}"
               f"{', standalone figure' if lcfg['standalone'] else ''})")
 
@@ -164,8 +186,17 @@ def main():
         base = " ".join(cfg["render"]["credits"].split()).rstrip()
         sep = " " if base.endswith((".", "!", "?")) else ". "
         credits = base + (f"{sep}{ROADS_CREDIT}" if roads_fc else "")
+        vloc = None
+        if locator is not None and loc.viewer_on(lcfg):
+            h, w = dem.shape
+            vframe = (transform.c, transform.c + w * transform.a, transform.f + h * transform.e,
+                      transform.f)
+            vloc, vinfo = loc.viewer_image(locator["bnd"], lcfg, vframe, area, cfg["render"])
+            locator.setdefault("info", vinfo)
+            print(f"      locator in the viewer: {', '.join(vinfo['highlight']) or 'no unit highlighted'}")
         viewer = build_viewer(cfg, area, dem, transform, map_rgb, lines, interval, levels, cmap,
-                              vnorm, graph, run_dir, outputs, credits, crs=crs, roads_fc=roads_fc)
+                              vnorm, graph, run_dir, outputs, credits, crs=crs, roads_fc=roads_fc,
+                              locator=vloc)
         if viewer:
             outputs = list(outputs) + [viewer]
             viewer_info = {"file": Path(viewer).name,
@@ -205,6 +236,7 @@ def main():
         stats["locator"] = {
             "inset": bool(lcfg["show"]), "corner": lcfg["corner"] if lcfg["show"] else None,
             "standalone": bool(lcfg["standalone"]),
+            "viewer": bool(vcfg["make"] and loc.viewer_on(lcfg)),
             "highlight": locator.get("info", {}).get("highlight", []),
             "boundaries_file": Path(lcfg["_path"]).name,
             "boundaries_sha256": file_sha256(lcfg["_path"]),

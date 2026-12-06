@@ -118,6 +118,7 @@ each map.
 | bigger poster / sharper image | `render.figure_width_in`, `render.dpi` |
 | PDF or SVG too | `render.formats: [png, pdf, svg]` |
 | hide the legend, scale bar or north star | `render.color_scale: {show: false}` (same for `scale_bar`, `north_star`) |
+| move or soften the north star | `render.north_star: {corner: top-left, opacity: 0.85, size: 0.09}`; `place: header` puts it outside the map, in the title band |
 | colour-blind / phone check | `render.poster_check: true` |
 | deliver the contour lines as GIS data | `export.formats: [gpkg]` and/or `[geojson]` (see GIS layers) |
 | background and title colours chosen from the palette | `render.background: auto-light` (or `auto-dark`, `auto`) and `render.title_color: auto` |
@@ -147,6 +148,7 @@ each map.
 | `contours.auto.slope_percentile` | — | With `auto`: which slope counts as "typical". |
 | `contours.auto.nice_values` | — | With `auto`: round intervals to choose from, e.g. `[10, 20, 25, 50, 100]`. |
 | `contours.min_vertices` | `6` | Drops tiny contour fragments. |
+| `contours.extra_levels_m` | `[]` | Extra contour lines at these heights, e.g. `[25, 50]` on a flat valley floor the regular interval leaves blank. Lines only (no extra colour bands). |
 | `tanaka.light_azimuth_deg` | `315` | Direction the light comes from. |
 | `tanaka.light_color` | `#f4f1e8` | Lines facing the light. |
 | `tanaka.dark_color` | `#1b2433` | Lines facing away from the light. |
@@ -157,6 +159,7 @@ each map.
 | `render.fill_colormap` | hex list | Hex list, palette name, or `{spec, ramp_range, n, reverse}`. |
 | `render.poster_check` | `false` | Adds colour-blind, greyscale and phone views in `checks/`. |
 | `render.fill_alpha` | `1.0` | Opacity of the colour fill (`none`/`lines` modes; `terrace` fills are opaque). |
+| `render.water` | off | `{show: true, color: <hex>, max_m: 0}`: cells at or below `max_m` (the sea is 0 m in Copernicus GLO-30, and open sea with no tile, which arrives as no-data, is set to 0 m) drawn in one flat colour, the poster background unless you set `color`; no contours on them, but the coast keeps a Tanaka-shaded coastline (`coastline: false` to drop it); the viewer reads them as "Water". For coastal maps, so the sea is not the colour of the lowest land. |
 | `render.background` | `#2b3a42` | Poster background, header and footer. |
 | `render.title_color` | `#f4f1e8` | Title, subtitle, legend and credits text. |
 | `render.figure_width_in` | `10` | Poster width in inches (height follows the map). |
@@ -317,11 +320,14 @@ over `bands` filled from `fill_hex`.
 ## Locator map (where the area is)
 
 A small map of the country, with the departments, the department(s) the map falls in
-filled, and the map frame marked. Drawn twice by the same function, so both match:
+filled, and the map frame marked. Drawn by the same function each time, so all match:
 
 - an **inset** on the poster, in the corner you choose (named layer `locator` in the SVG/PDF);
 - a **standalone figure** `locator_<area>.<formats>` with the poster's colours, for the
-  Zenodo record, a paper or a lesson.
+  Zenodo record, a paper or a lesson;
+- a **locator in the interactive viewer**, in the same corner: small at first, tap or click
+  to enlarge (Escape or a second tap shrinks it), with a "Locator map" switch in the panel.
+  It is a picture embedded in the page, so it works offline like the rest of the viewer.
 
 It needs a **local boundary file** (GeoPackage, shapefile or GeoJSON, any CRS). For Honduras,
 OCHA COD-AB administrative level 1 (departments) from HDX works well. As with a local DEM,
@@ -335,7 +341,8 @@ locator:
   corner: top-left          # top-left | top-right | bottom-left | bottom-right
   size: 0.24                # inset width, share of the map width
   standalone: true          # also write locator_<area>.png/.pdf/.svg
-  highlight: auto           # auto | none | "Intibucá" | ["Comayagua", "Intibucá"]
+  viewer:                   # in the interactive viewer; empty = same as show
+  highlight: auto           # auto | overlap | none | "Intibucá" | ["Comayagua", "Intibucá"]
   places: [{name: Tegucigalpa, lon: -87.2068, lat: 14.0723}]
   boundaries:
     path: data/local/hnd_adm1.gpkg
@@ -351,6 +358,22 @@ locator:
 
 - `highlight: auto` fills the department that holds the centre of the map. Names are matched
   exactly as written in the file, accents and Ñ included (only upper/lower case is ignored).
+- `highlight` takes names from the boundary file, so with an admin-1 file use departments
+  ("Ocotepeque"), not municipalities.
+- `label_short` writes short labels instead of full names, and `highlight` accepts them
+  too. For Honduras, the ISO 3166-2 codes:
+  ```yaml
+  label_short: {"Atlántida": AT, "Choluteca": CH, "Colón": CL, "Comayagua": CM,
+                "Copán": CP, "Cortés": CR, "El Paraíso": EP, "Francisco Morazán": FM,
+                "Gracias a Dios": GD, "Islas de la Bahía": IB, "Intibucá": IN,
+                "Lempira": LE, "La Paz": LP, "Ocotepeque": OC, "Olancho": OL,
+                "Santa Bárbara": SB, "Valle": VA, "Yoro": YO}
+  ```
+  Keys must match the names in the boundary file (accents included).
+- `label_max_chars` (default 24) and `label_max_lines` (default 2): long captions wrap onto
+  a second line; only if they still don't fit are they left out (the fill stays).
+- `viewer: true` puts the locator in the viewer even with `show: false` (no poster inset);
+  `viewer: false` keeps it out of the viewer. `viewer_px` (default 560) sets its sharpness.
 - Very small map frames get a ring around them so they are easy to find.
 - The view covers the main land and nearby islands; far, tiny islands (e.g. Islas del Cisne)
   are drawn but do not widen the view. Set `extent: [west, south, east, north]` to choose it.

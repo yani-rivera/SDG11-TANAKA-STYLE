@@ -65,27 +65,61 @@ def add_scale_bar(ax, extent, scfg, text_color, box_color):
                 va="bottom", zorder=6)
 
 
-def add_north_star(ax, ncfg, light, dark, box_color):
-    """Four-point compass star with N, top-right of the map.
-    The map is in UTM, so grid north is used (within ~1 degree of true north here)."""
-    size = ncfg.get("size", 0.09)                        # share of map width
-    star = ax.inset_axes([0.97 - size, 0.97 - size * 1.35, size, size * 1.35])
+def _lum(c):
+    from matplotlib.colors import to_rgb
+    r, g, b = to_rgb(c)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def _draw_star(star, light, dark, box_color, opacity, backing=True):
+    """The compass star and its N into an axes (inside the map or in the header)."""
+    import matplotlib.patheffects as pe
     star.set_xlim(-1.3, 1.3)
     star.set_ylim(-1.3, 2.2)
     star.set_aspect("equal")
     star.set_axis_off()
-    star.add_patch(Circle((0, 0), 1.25, facecolor=box_color, edgecolor="none", alpha=0.6))
+    if backing:
+        star.add_patch(Circle((0, 0), 1.25, facecolor=box_color, edgecolor="none",
+                              alpha=opacity))
+    # lit half always the lighter colour, shaded half the darker, on any theme
+    lit, shade = (light, dark) if _lum(light) >= _lum(dark) else (dark, light)
     long, short = 1.0, 0.22
-    # each point is split into a lit half and a shaded half, like the contours
     for angle in (0, 90, 180, 270):
         a = np.deg2rad(angle)
         tip = (np.sin(a) * long, np.cos(a) * long)
         left = (np.sin(a - np.pi / 4) * short, np.cos(a - np.pi / 4) * short)
         right = (np.sin(a + np.pi / 4) * short, np.cos(a + np.pi / 4) * short)
-        star.add_patch(Polygon([(0, 0), left, tip], closed=True, facecolor=light,
-                               edgecolor=light, linewidth=0.4))
-        star.add_patch(Polygon([(0, 0), tip, right], closed=True, facecolor=dark,
-                               edgecolor=light, linewidth=0.4))
-    star.text(0, 1.45, "N", ha="center", va="bottom", color=light, fontsize=9,
-              fontweight="bold")
+        star.add_patch(Polygon([(0, 0), left, tip], closed=True, facecolor=lit,
+                               edgecolor=shade, linewidth=0.7))
+        star.add_patch(Polygon([(0, 0), tip, right], closed=True, facecolor=shade,
+                               edgecolor=shade, linewidth=0.7))
+    t = star.text(0, 1.45, "N", ha="center", va="bottom", color=light, fontsize=9,
+                  fontweight="bold")
+    t.set_path_effects([pe.withStroke(linewidth=2.5, foreground=box_color)])
     return star
+
+
+def add_north_star(ax, ncfg, light, dark, box_color):
+    """Four-point compass star with N, inside the map (config render.north_star: show,
+    size, corner, opacity). The map is in UTM, so grid north is used (within ~1 degree of
+    true north here)."""
+    size = ncfg.get("size", 0.09)                        # share of map width
+    corner = ncfg.get("corner", "top-right")
+    h = size * 1.35
+    x = 0.03 if "left" in corner else 0.97 - size
+    y = 0.97 - h if "top" in corner else 0.12            # bottom: above the scale bar row
+    star = ax.inset_axes([x, y, size, h])
+    return _draw_star(star, light, dark, box_color, float(ncfg.get("opacity", 0.85)))
+
+
+def add_north_star_header(fig, ncfg, light, dark, box_color, fig_h, header_in):
+    """The star outside the map, in the title band (render.north_star.place: header),
+    on the right (corner ...-left puts it on the left). No backing: it sits on the paper."""
+    fig_w = fig.get_size_inches()[0]
+    h_in = header_in * 0.8
+    w_in = h_in / 1.35
+    left = "left" in ncfg.get("corner", "top-right")
+    x = (0.35 if left else fig_w - 0.35 - w_in) / fig_w
+    y = 1 - (header_in * 0.1 + h_in) / fig_h
+    star = fig.add_axes([x, y, w_in / fig_w, h_in / fig_h])
+    return _draw_star(star, light, dark, box_color, 1.0, backing=False)

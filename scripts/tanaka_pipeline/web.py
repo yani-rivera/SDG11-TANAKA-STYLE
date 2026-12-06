@@ -2,7 +2,7 @@
 
 Embedded: the Tanaka map image (drawn by the same code as the poster), the elevation grid
 for tap-to-read, the contour lines as a switchable overlay (index contours stronger), the
-profile line, the graph's data and the legend. No external scripts, styles, fonts or map
+profile line, the graph's data, the legend and (config `locator.viewer`) the locator map. No external scripts, styles, fonts or map
 tiles; a Content-Security-Policy with hashes allows only the page's own script and style.
 Works offline and on GitHub Pages, on desktop and phone. Coordinates are the map's UTM
 grid in metres, so every layer lines up exactly.
@@ -62,6 +62,23 @@ def _cite(cfg):
     text += " [Software]."
     doi = str(cit.get("doi") or "").strip()
     return {"text": " ".join(text.split()), "doi": doi if re.match(DOI_RE, doi) else ""}
+
+
+def _locator(loc):
+    """Locator image for the page: only a PNG data URI and a known corner get through."""
+    import re
+    from .locator import CORNERS
+    if not loc or not re.match(r"^data:image/png;base64,[A-Za-z0-9+/=]+$", loc.get("img", "")):
+        return None
+    corner = loc.get("corner") if loc.get("corner") in CORNERS else "top-left"
+    return {"img": loc["img"], "alt": str(loc.get("alt", "Locator map")), "corner": corner}
+
+
+def _water_max(rcfg):
+    """Height at or below which the map shows water (render.water), or None."""
+    from .render import water_config
+    wc = water_config(rcfg)
+    return float(wc["max_m"]) if wc["show"] else None
 
 
 def viewer_config(cfg):
@@ -187,7 +204,8 @@ def _roads(fc, crs, left, top, tol, frame_w, frame_h, labels_per_name=3, min_lab
 
 
 def build_viewer(cfg, area, dem, transform, map_rgb, lines, interval, levels, cmap, norm,
-                 graph, run_dir, outputs, credits, crs=None, roads_fc=None):
+                 graph, run_dir, outputs, credits, crs=None, roads_fc=None, locator=None):
+    """locator: {'img', 'alt', 'corner'} from locator.viewer_image, or None."""
     vcfg = viewer_config(cfg)
     if not vcfg["make"]:
         return None
@@ -227,7 +245,8 @@ def build_viewer(cfg, area, dem, transform, map_rgb, lines, interval, levels, cm
                        **ui_colors(rcfg["background"], rcfg["title_color"])},
             "files": [Path(o).name for o in outputs if not str(o).endswith(".html")],
             "credits": " ".join(credits.split()), "cite": _cite(cfg),
-            "signature": _signature(cfg)}
+            "signature": _signature(cfg), "locator": _locator(locator),
+            "water_max": _water_max(rcfg)}
     html = TEMPLATE.read_text(encoding="utf-8")
     # hashes come from the template itself, before any data goes in, so no text in the
     # data (a road name, a title) can change what the policy allows

@@ -92,6 +92,17 @@ def smooth(arr, sigma_px):
 def prepare(dem_path, area, cfg):
     arr, transform, crs = to_utm(dem_path, area, cfg["dem"]["resolution_m"])
     arr, transform = trim_empty_edges(arr, transform)
+    w = (cfg.get("render") or {}).get("water")
+    sea = None
+    if (w is True or (isinstance(w, dict) and w.get("show"))) and np.isnan(arr).any():
+        # Copernicus GLO-30 has no tiles over open sea, so the sea arrives as no-data.
+        # With render.water on, no-data becomes sea level (0 m) so it is drawn as water and
+        # gets no contours. Set after smoothing, so the land keeps a clean coast instead of
+        # a smeared ramp down to 0.
+        sea = np.isnan(arr)
+        print(f"      no-data set to sea level (0 m) for water: {sea.mean() * 100:.1f}% of the map")
     arr = fill_nodata(arr)
     arr = smooth(arr, cfg["preprocess"]["smooth_sigma_px"])
+    if sea is not None:
+        arr = np.where(sea, 0.0, arr).astype(arr.dtype)
     return arr, transform, crs
