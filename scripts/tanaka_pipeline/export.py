@@ -20,7 +20,7 @@ from pathlib import Path
 import contourpy
 import numpy as np
 import shapely
-from matplotlib.colors import BoundaryNorm, LinearSegmentedColormap, to_hex
+from matplotlib.colors import BoundaryNorm, to_hex
 from rasterio.warp import transform as warp_transform
 
 LAYERS = ("contours", "bands", "tanaka", "profile", "extent")
@@ -62,9 +62,10 @@ def contours_layer(lines, transform, interval, index_every):
                    "index_contour": index, "length_m": np.round(shapely.length(geoms), 1)}, "LineString"
 
 
-def bands_layer(dem, transform, levels, fill_colormap):
+def bands_layer(dem, transform, levels, fill_colormap, sea_colors=None):
     """Polygons between consecutive levels (and below the first / above the last)."""
-    cmap = LinearSegmentedColormap.from_list("hyps", fill_colormap)
+    from .colors import fill_cmap
+    cmap = fill_cmap(fill_colormap, levels, sea_colors)
     norm = BoundaryNorm(levels, cmap.N, extend="both")
     step = levels[1] - levels[0] if len(levels) > 1 else 1.0
     edges = np.concatenate([[float(np.nanmin(dem)) - 1.0], levels,

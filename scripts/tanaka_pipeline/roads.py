@@ -58,9 +58,13 @@ def _overpass(url, area, classes, timeout_s):
 RETRY_HTTP = {429, 502, 503, 504}
 
 
-def _fetch_with_fallback(rcfg, area):
+def _fetch_with_fallback(rcfg, area, fetch=None):
     """Try the main Overpass server, then the mirrors; retry busy answers with a wait.
-    Returns (FeatureCollection, url that answered) or raises the last error."""
+    fetch(url) -> FeatureCollection (default: the roads query). Returns (FeatureCollection,
+    url that answered) or raises the last error."""
+    if fetch is None:
+        def fetch(url):
+            return _overpass(url, area, rcfg["classes"], rcfg["timeout_s"])
     urls = [rcfg["overpass_url"]] + [u for u in rcfg.get("overpass_mirrors") or []
                                      if u != rcfg["overpass_url"]]
     for u in urls:
@@ -70,7 +74,7 @@ def _fetch_with_fallback(rcfg, area):
     for url in urls:
         for attempt in range(int(rcfg["retries"]) + 1):
             try:
-                return _overpass(url, area, rcfg["classes"], rcfg["timeout_s"]), url
+                return fetch(url), url
             except urllib.error.HTTPError as e:
                 last = e
                 if e.code not in RETRY_HTTP:

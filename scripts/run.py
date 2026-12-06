@@ -127,12 +127,20 @@ def main():
         graph_csv = write_csv(graph, run_dir / f"{gcfg['kind']}_{cfg['area_id']}.csv")
         print(f"      elevation graph: {gcfg['kind']}")
 
+    from tanaka_pipeline.labels import get_labels, CREDIT as LABELS_CREDIT
+    labels, labels_src = get_labels(cfg, area, args.refresh_dem)
+    if labels:                          # credit OSM on the poster (and in the viewer below)
+        base = " ".join(cfg["render"]["credits"].split()).rstrip()
+        sep = " " if base.endswith((".", "!", "?")) else ". "
+        cfg["render"]["credits"] = base + sep + LABELS_CREDIT
+
     print("[5/5] Render")
     outputs = render_map(dem, transform, segs_map, colors, widths, facing,
                          levels, area, cfg["render"],
                          cfg.get("shadow"), cfg["tanaka"]["light_azimuth_deg"],
                          run_dir / f"tanaka_{cfg['area_id']}",
-                         graph=graph, graph_h=float(gcfg["height_in"]), locator=locator)
+                         graph=graph, graph_h=float(gcfg["height_in"]), locator=locator,
+                         labels=labels, crs=crs)
     if graph_csv:
         outputs = list(outputs) + [graph_csv]
     if locator is not None:
@@ -158,7 +166,8 @@ def main():
             layers["contours"] = vec.contours_layer(lines, transform, interval, ecfg["index_every"])
         if "bands" in ecfg["layers"]:
             layers["bands"] = vec.bands_layer(dem, transform, levels,
-                                              cfg["render"]["fill_colormap"])
+                                              cfg["render"]["fill_colormap"],
+                                              cfg["render"].get("sea_colors"))
         if "tanaka" in ecfg["layers"]:
             layers["tanaka"] = vec.tanaka_layer(segs_map, facing, colors, widths,
                                                 vec.segment_levels(lines))
@@ -175,13 +184,14 @@ def main():
     vcfg = viewer_config(cfg)
     viewer_info = {}
     if vcfg["make"]:
-        from matplotlib.colors import BoundaryNorm, LinearSegmentedColormap
+        from matplotlib.colors import BoundaryNorm
         print("      interactive viewer")
         roads_fc, roads_src = get_roads(cfg, area, args.refresh_dem)
         map_rgb = render_map_image(dem, transform, segs_map, colors, widths, facing, levels,
                                    cfg["render"], cfg.get("shadow"),
                                    cfg["tanaka"]["light_azimuth_deg"], int(vcfg["max_px"]))
-        cmap = LinearSegmentedColormap.from_list("hyps", cfg["render"]["fill_colormap"])
+        from tanaka_pipeline.colors import fill_cmap
+        cmap = fill_cmap(cfg["render"]["fill_colormap"], levels, cfg["render"].get("sea_colors"))
         vnorm = BoundaryNorm(levels, cmap.N, extend="both")
         base = " ".join(cfg["render"]["credits"].split()).rstrip()
         sep = " " if base.endswith((".", "!", "?")) else ". "
@@ -231,6 +241,13 @@ def main():
         stats["vector_features"] = vector_counts
     if viewer_info:
         stats["viewer"] = viewer_info
+    if labels:
+        stats["labels"] = {"source": labels_src, "credit": LABELS_CREDIT,
+                           "places": [{"name": f["properties"]["name"],
+                                       "osm_id": f["properties"]["osm_id"],
+                                       "place": f["properties"]["place"],
+                                       "population": f["properties"]["population"]}
+                                      for f in labels]}
     if locator is not None:
         from tanaka_pipeline.provenance import file_sha256
         stats["locator"] = {

@@ -113,3 +113,26 @@ def resolve_colors(cfg):
         rec["check"] = check_palette(pal, _checks(cfg))
     cfg["_palette_info"] = info
     return info
+
+
+def fill_cmap(fill_colormap, levels, sea_colors=0):
+    """The fill colormap. With sea_colors = k (config render.sea_colors), the first k colours
+    of the list cover only the bands below 0 m and the rest only the bands above, so the
+    coast falls exactly at sea level whatever the depth and height range. Without it the
+    colours are spread evenly over all bands (as before)."""
+    import numpy as np
+    from matplotlib.colors import LinearSegmentedColormap
+    cols = list(fill_colormap)
+    k = int(sea_colors or 0)
+    lv = np.asarray(levels, dtype=float)
+    if not (0 < k < len(cols) - 1) or len(lv) < 2 or not (lv[0] < 0 < lv[-1] or lv[0] == 0 or lv[-1] == 0):
+        return LinearSegmentedColormap.from_list("hyps", cols)
+    # BoundaryNorm(levels, extend="both") gives len(levels)+1 regions spread over [0, 1];
+    # the first land region starts at the level 0 m
+    regions = len(lv) + 1
+    r0 = int(np.searchsorted(lv, 0.0, side="left")) + 1        # region index of [0, next)
+    f = (r0 - 0.5) / (regions - 1)
+    f = min(max(f, 0.02), 0.98)
+    nodes = [(float(x), c) for x, c in zip(np.linspace(0.0, f - 1e-6, k), cols[:k])]
+    nodes += [(float(x), c) for x, c in zip(np.linspace(f, 1.0, len(cols) - k), cols[k:])]
+    return LinearSegmentedColormap.from_list("hyps", nodes)

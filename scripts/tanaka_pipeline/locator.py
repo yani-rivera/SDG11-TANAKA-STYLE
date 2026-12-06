@@ -142,8 +142,25 @@ def load_boundaries(lc, crs):
                          f"fields are {names_avail}")
     geoms = shapely.make_valid(shapely.from_wkb(wkb))
     src_crs = meta.get("crs") or "EPSG:4326"
-    geoms = _transform_geoms(geoms, src_crs, crs)
     names = [str(v) for v in fields[names_avail.index(nf)]] if nf else [""] * len(geoms)
+    if lc.get("extent"):
+        # a world file: keep only what is near the view before reprojecting, since a UTM
+        # zone cannot hold coordinates on the other side of the globe (PROJ error 2050)
+        w, s, e, n = [float(v) for v in lc["extent"]]
+        pw, ph = (e - w) * 0.25, (n - s) * 0.25
+        box_ll = shapely.box(w - pw, s - ph, e + pw, n + ph)
+        if str(src_crs).upper() not in ("EPSG:4326", "OGC:CRS84"):
+            bx, by = warp_transform("EPSG:4326", src_crs,
+                                    [box_ll.bounds[0], box_ll.bounds[2]] * 2,
+                                    [box_ll.bounds[1]] * 2 + [box_ll.bounds[3]] * 2)
+            box_ll = shapely.box(min(bx), min(by), max(bx), max(by))
+        geoms = shapely.intersection(geoms, box_ll)
+        keep = ~shapely.is_empty(geoms)
+        geoms = geoms[keep]
+        names = [nm for nm, k in zip(names, keep) if k]
+        if not len(geoms):
+            raise ValueError("locator.extent: no boundaries inside it - check west/south/east/north")
+    geoms = _transform_geoms(geoms, src_crs, crs)
     country = shapely.union_all(geoms)
     x0, _, x1, _ = country.bounds
     tol = (x1 - x0) * float(lc["simplify_frac"])

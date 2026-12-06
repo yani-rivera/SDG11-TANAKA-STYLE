@@ -20,7 +20,7 @@ def set_font(rcfg):
     matplotlib.rcParams["font.family"] = rcfg.get("font_family", "DejaVu Sans")
 import numpy as np
 from matplotlib.collections import LineCollection
-from matplotlib.colors import LinearSegmentedColormap, BoundaryNorm, to_rgba
+from matplotlib.colors import BoundaryNorm, to_rgba
 
 from .shadows import add_line_shadow, draw_terraces
 from .legend import add_color_scale, add_north_star, add_north_star_header, add_scale_bar
@@ -111,7 +111,8 @@ def draw_map_layers(ax, dem, transform, segs_map, colors, widths, facing, levels
     """Hypsometric fill, shadows and Tanaka lines on an axes. Returns (cmap, norm).
     Shared by the poster and the interactive viewer's map image, so both look the same."""
     left, right, bottom, top = _extent(dem, transform)
-    cmap = LinearSegmentedColormap.from_list("hyps", rcfg["fill_colormap"])
+    from .colors import fill_cmap
+    cmap = fill_cmap(rcfg["fill_colormap"], levels, rcfg.get("sea_colors"))
     norm = BoundaryNorm(levels, cmap.N, extend="both")
     mode = (scfg or {}).get("mode", "none")
 
@@ -184,7 +185,8 @@ def render_map_image(dem, transform, segs_map, colors, widths, facing, levels, r
 
 
 def render_map(dem, transform, segs_map, colors, widths, facing, levels, area, rcfg,
-               scfg, azimuth_deg, out_base, graph=None, graph_h=0.0, locator=None):
+               scfg, azimuth_deg, out_base, graph=None, graph_h=0.0, locator=None, labels=None,
+               crs=None):
     """graph: data from graph.build() or None; graph_h: height of its band (inches).
     locator: {"bnd": ..., "lc": ...} from locator.py, or None; gets locator["info"]."""
     set_font(rcfg)
@@ -225,6 +227,10 @@ def render_map(dem, transform, segs_map, colors, widths, facing, levels, area, r
                        rcfg["background"]).set_gid("north_star")
     from . import signature
     signature.draw_corner(ax, rcfg["title_color"], rcfg["background"])
+    if labels and crs is not None:
+        from .labels import draw_labels
+        draw_labels(ax, labels, crs, (left, right, bottom, top), rcfg["title_color"],
+                    rcfg["background"], float(rcfg.get("label_fontsize", 8.5)))
 
     if locator is not None and locator["lc"]["show"]:
         from .locator import add_inset

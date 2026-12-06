@@ -159,6 +159,8 @@ each map.
 | `render.fill_colormap` | hex list | Hex list, palette name, or `{spec, ramp_range, n, reverse}`. |
 | `render.poster_check` | `false` | Adds colour-blind, greyscale and phone views in `checks/`. |
 | `render.fill_alpha` | `1.0` | Opacity of the colour fill (`none`/`lines` modes; `terrace` fills are opaque). |
+| `render.sea_colors` | off | For land-and-sea palettes (bathymetry): the number of colours at the start of `fill_colormap` that are sea. They cover only the bands below 0 m and the rest only the bands above, so the coast falls exactly at sea level, whatever the depth and height range. Without it the colours spread evenly and low land can come out blue. |
+| `labels` | off | `{show: true, max: 3, places: [city, town]}`: the few most important towns from OpenStreetMap (by population, then city before town) as a dot and a name with a halo. Cached per area box; OSM credit added to the poster; names and OSM ids in provenance. |
 | `render.water` | off | `{show: true, color: <hex>, max_m: 0}`: cells at or below `max_m` (the sea is 0 m in Copernicus GLO-30, and open sea with no tile, which arrives as no-data, is set to 0 m) drawn in one flat colour, the poster background unless you set `color`; no contours on them, but the coast keeps a Tanaka-shaded coastline (`coastline: false` to drop it); the viewer reads them as "Water". For coastal maps, so the sea is not the colour of the lowest land. |
 | `render.background` | `#2b3a42` | Poster background, header and footer. |
 | `render.title_color` | `#f4f1e8` | Title, subtitle, legend and credits text. |

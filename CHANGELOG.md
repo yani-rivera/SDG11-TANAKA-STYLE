@@ -42,6 +42,20 @@ Added
   (top-right by default).
 - `north_star.place: header` puts the star outside the map, in the title band (right side;
   `corner: top-left` for the left), on the paper with no backing. Default stays `map`.
+- Locator: with `extent` set, a world-wide boundary file (e.g. Natural Earth countries) is
+  cut to the area around the view before reprojecting; reprojecting the whole world into a
+  UTM zone failed (PROJ error 2050).
+- `render.sea_colors`: for land-and-sea palettes, the first N colours of `fill_colormap`
+  cover only depths and the rest only heights, so the colour break sits exactly at 0 m.
+  Before, the colours were spread evenly over the whole range, so on maps where the land
+  rises much higher than the sea is deep, low coastal land was drawn in sea colours. Used
+  by the poster, the viewer and the GIS bands layer.
+- `labels`: the top 2–3 towns of the map from OpenStreetMap (Overpass, same servers and
+  retries as the roads), ranked by population then city/town; a dot and the name with a
+  paper-coloured halo, on the side with more room; named SVG/PDF elements `label` and
+  `label_dot`. Cached per box; "Places: © OpenStreetMap contributors (ODbL)" added to the
+  credits; names, OSM ids and populations recorded in provenance (`stats.labels`). Names
+  keep accents and Ñ.
 - `contours.extra_levels_m`: extra contour lines at chosen heights (e.g. `[25, 50]`), for
   flat valley floors that the regular interval leaves without relief.
 
