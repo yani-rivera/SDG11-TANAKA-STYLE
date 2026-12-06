@@ -38,6 +38,66 @@ palettes:
     kind: tanaka
     light: '#f2f6fa'
     shadow: '#111a27'
+  bamako_valley:
+    check:
+      passed: false
+      warnings:
+      - Highlight lines too close to the brightest ground colour.
+    colors:
+    - '#255231'
+    - '#395f24'
+    - '#516f15'
+    - '#6b8005'
+    - '#8b8900'
+    - '#aa9916'
+    - '#cbb341'
+    - '#e7cd7a'
+    - '#ffe5ad'
+    created: '2026-12-06T10:46:09+00:00'
+    derived_from: crameri:bamako range=[0.25, 1.0] reverse=False n=9 (cmcrameri 2.0.2)
+    kind: tanaka
+    light: '#f7f3e6'
+    shadow: '#141a12'
+  batlow_cmy:
+    check:
+      passed: true
+      warnings: []
+    colors:
+    - '#fdafa7'
+    - '#f59f74'
+    - '#d69446'
+    - '#ad8c2d'
+    - '#828231'
+    - '#5b7745'
+    - '#3a6c57'
+    - '#1e5d62'
+    - '#134961'
+    created: '2026-12-05T06:58:43+00:00'
+    derived_from: crameri:batlow range=[0.15, 0.85] reverse=True n=9 (cmcrameri 2.0.2)
+    kind: tanaka
+    light: '#ffffff'
+    shadow: '#1a1a1a'
+  batlow_valley:
+    check:
+      passed: false
+      warnings:
+      - Highlight lines too close to the brightest ground colour.
+      - Shadow lines too close to the darkest ground colour.
+    colors:
+    - '#134961'
+    - '#1e5d62'
+    - '#3a6c57'
+    - '#5b7745'
+    - '#828231'
+    - '#ad8c2d'
+    - '#d69446'
+    - '#f59f74'
+    - '#fdafa7'
+    created: '2026-12-06T10:45:19+00:00'
+    derived_from: crameri:batlow range=[0.15, 0.85] reverse=False n=9 (cmcrameri 2.0.2)
+    kind: tanaka
+    light: '#f4f1e8'
+    shadow: '#1b2433'
   burdeos_crema:
     check:
       passed: false
@@ -105,6 +165,45 @@ palettes:
     kind: tanaka
     light: '#ffffff'
     shadow: '#33291f'
+  golfo_arena_pino:
+    author: Yanira A Rivera
+    check:
+      passed: false
+      warnings:
+      - 'Lightness goes up and down: the ramp can invent features.'
+      - Shadow lines too close to the darkest ground colour.
+    colors:
+    - '#1d2b4a'
+    - '#2f5f8c'
+    - '#4a92c4'
+    - '#5fb4dc'
+    - '#7cc8e4'
+    - '#8a7a63'
+    - '#bb9956'
+    - '#bf9c53'
+    - '#c2a04f'
+    - '#c1a24c'
+    - '#baa24b'
+    - '#b3a24b'
+    - '#aca24a'
+    - '#a4a14a'
+    - '#9a9f4a'
+    - '#909d4a'
+    - '#859b4a'
+    - '#7b984a'
+    - '#71934a'
+    - '#678d4a'
+    - '#5c884a'
+    - '#528149'
+    - '#4a7847'
+    - '#416f44'
+    - '#386742'
+    - '#2f5e3f'
+    created: '2026-12-06T15:32:41+00:00'
+    description: 'Gulf of Fonseca: 2025 sea, dark volcanic sand coast, gold plains, pine-green highlands'
+    kind: tanaka
+    light: '#f3ead6'
+    shadow: '#0b0f0c'
   morado_crema:
     check:
       passed: true

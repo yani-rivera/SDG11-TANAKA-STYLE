@@ -1,8 +1,8 @@
-cff-version: 1.2.0
+cff-version: 1.4.4
 message: "If you use this software, please cite it as below."
 title: "SDG11-TANAKA-STYLE: illuminated contour (Tanaka) maps in pure Python"
-version: 1.3.0
-date-released: 2026-12-04
+version: 1.4.4
+date-released: 2026-12-06
 doi: 10.5281/zenodo.24597148  # check: use the concept DOI (all versions) shown on the Zenodo record
 license: MIT
 repository-code: "https://github.com/yani-rivera/SDG11-TANAKA-STYLE"
